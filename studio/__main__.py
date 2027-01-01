@@ -1,4 +1,4 @@
-"""python -m studio serve | once [channel] | demo"""
+"""python -m studio serve | once [channel] | selftest [agent ...] | demo"""
 import os
 import sys
 from pathlib import Path
@@ -26,6 +26,9 @@ def main():
     if cmd == "serve":
         from .web import serve
         return serve(store, studio)
+    if cmd == "selftest":
+        from .selftest import run
+        return int(any(r["status"] == "failed" for r in run(store, sys.argv[2:] or None)))
     if cmd == "once":
         return studio.once(arg or None)
     if cmd == "demo":

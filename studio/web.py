@@ -106,6 +106,10 @@ def app(store, base, password):
             return RedirectResponse(storage.link(row["folder"], name), 302, HEAD)
         return FileResponse(f, headers=HEAD) if f and f.exists() else PlainTextResponse("Not found", 404)
 
+    @route("/api/video/{vid:int}")
+    async def checks(r):
+        return JSONResponse({"checks": store.audits(r.path_params["vid"])}, headers=HEAD)
+
     @route("/keys", ("GET", "POST"))
     async def keys(r):
         note = ""

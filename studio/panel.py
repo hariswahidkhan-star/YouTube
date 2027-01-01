@@ -6,6 +6,7 @@ import re
 from . import alerts, storage, youtube
 from .pipeline import EDITABLE, channels
 from .providers import KEYS, TOPUP, Toolbox
+from .selftest import roster
 
 
 def overview(store, days=28):
@@ -18,6 +19,7 @@ def overview(store, days=28):
                            and s.day=(select max(day) from video_stats where youtube_id=v.youtube_id)""", cid)["r"]
         chans.append({"id": cid, "name": c["name"], "niche": c["niche"], "language": c["language"], "connected": youtube.connected(cid),
                       **{k: c[k] for k in EDITABLE}, "history": hist, "counts": count, "retention": ret,
+                      "views90": (hist[-1]["views"] - (store.one("select views from channel_stats where channel=? and day>=date('now','-90 day') order by day limit 1", cid) or hist[-1])["views"]) if hist else None,
                       "waiting": store.one("select count(*) n from videos where channel=? and status='ready' and approved=1", cid)["n"],
                       "lessons": store.get(f"lessons:{cid}", []), "playbook": store.get(f"playbook:{cid}", [])})
     state = {t["name"]: t for t in store.all("select * from tools")}
@@ -30,7 +32,7 @@ def overview(store, days=28):
                            "account_empty": state.get(t["via"], {}).get("state") == "empty" and store.paused(t["via"]),
                            "topup": TOPUP.get(t["via"]), "key": KEYS.get(t["via"])})
     return {
-        "channels": chans, "tools": listed, "budget": tools.budget(), "spent": store.month_spend(), "paused": store.get("paused", False),
+        "channels": chans, "tools": listed, "agents": roster(store), "ypp": YPP, "budget": tools.budget(), "spent": store.month_spend(), "paused": store.get("paused", False),
         "heartbeat": store.get("heartbeat"), "email": alerts.configured(), "r2": storage.connected(), "claude": bool(os.environ.get("ANTHROPIC_API_KEY")),
         "spend": store.all("select provider,round(sum(usd),2) usd from spend where at>=date('now','start of month') group by provider order by usd desc"),
         "videos": store.all("""select v.id,v.channel,v.title,v.status,v.stage,v.reason,v.youtube_id,v.seconds,v.score,round(v.cost,2) cost,v.takeaway,
@@ -41,6 +43,7 @@ def overview(store, days=28):
     }
 
 
+YPP = {"subs": 1000, "views90": 20_000_000}    # ad revenue tier for new applicants from 1 February 2027, as reported in January 2027
 PROFILE = ("name", "niche", "audience", "look", "search", "voice", "elevenlabs_voice")
 
 

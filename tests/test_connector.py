@@ -116,7 +116,7 @@ def test_script_from_chat_to_upload(call, store, tmp_path, monkeypatch):
         for k in range(20):
             w.write(np.full((192, 108, 3), k * 10, np.uint8))
         w.release()
-        store.update(vid, folder=str(tmp_path))
+        store.update(vid, folder=str(tmp_path), seconds=36)
     monkeypatch.setattr(s, "produce", produce)
     s.jobs()
     done = call("request_status", request_id=sent["request_id"])["data"]

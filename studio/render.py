@@ -45,7 +45,10 @@ def _wrap(text, font, width):
     return rows + [row]
 
 
-def caption_image(text):
+STYLE = {"accent": "#FFD60A", "captions": "low", "upper": False, "dust": True}    # a channel's own look overrides these
+
+
+def caption_image(text, accent="#FFD60A"):
     size = 118
     while True:
         font = ImageFont.truetype(FONT, size)
@@ -54,7 +57,7 @@ def caption_image(text):
             break
         size -= 6
     im = Image.new("RGBA", (W, CAP_H))
-    colour = "#FFD60A" if any(c in text for c in "!?0123456789") else "#FFFFFF"
+    colour = accent if any(c in text for c in "!?0123456789") else "#FFFFFF"
     step = int(size * 1.2)
     for i, r in enumerate(rows):
         y = CAP_H // 2 + int((i - (len(rows) - 1) / 2) * step)
@@ -96,8 +99,10 @@ DUST = np.random.default_rng(3).random((60, 5))
 
 
 class Film:
-    def __init__(self, timeline, total, pictures, clips=None, dust=True):
-        self.total, self.clips, self.dust = total, {k: str(v) for k, v in (clips or {}).items()}, dust
+    def __init__(self, timeline, total, pictures, clips=None, style=None):
+        self.style = {**STYLE, **(style or {})}
+        self.total, self.clips, self.dust = total, {k: str(v) for k, v in (clips or {}).items()}, self.style["dust"]
+        self.cap_y = {"low": CAP_Y, "centre": 800}[self.style["captions"]]
         self.shots = [(s, str(pictures[p])) for l in timeline for s, p in l["shots"]]
         self.shots[0] = (0, self.shots[0][1])
         self.ends = [s[0] for s in self.shots[1:]] + [total]
@@ -133,12 +138,12 @@ class Film:
         for s, e, c in self.caps:
             if s <= t < e and not any(s < s2 <= t for s2, _, _ in self.caps):
                 if c not in self._caps:
-                    self._caps[c] = caption_image(c)
+                    self._caps[c] = caption_image(c.upper() if self.style["upper"] else c, self.style["accent"])
                 q = min(1, (t - s) / .12)
                 q = .75 + .25 * (1 - (1 - q) ** 3)
                 g = cv2.warpAffine(self._caps[c], np.float32([[q, 0, W / 2 * (1 - q)], [0, q, CAP_H / 2 * (1 - q)]]), (W, CAP_H))
                 a = g[..., 3:] / 255
-                f[CAP_Y:CAP_Y + CAP_H] = f[CAP_Y:CAP_Y + CAP_H] * (1 - a) + g[..., :3] * a
+                f[self.cap_y:self.cap_y + CAP_H] = f[self.cap_y:self.cap_y + CAP_H] * (1 - a) + g[..., :3] * a
         return np.clip(f, 0, 255).astype(np.uint8)
 
     def still(self, k):

@@ -4,3 +4,6 @@ runs
 models
 .env
 .venv
+research_notes
+reports
+tests

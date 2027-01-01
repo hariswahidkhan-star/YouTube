@@ -25,14 +25,14 @@ def service(cid, name="youtube", version="v3"):
 
 
 def upload_body(script, ch):
-    note = {"hi": "इस वीडियो के दृश्य और आवाज़ AI से बनाए गए हैं।", "en": "Visuals and voice in this video were made with AI."}[ch["language"]]
+    note = "Visuals and voice in this video were made with AI."
     if ch.get("fiction"):
-        note = {"hi": "यह एक काल्पनिक कहानी है। ", "en": "This is a fictional story. "}[ch["language"]] + note
+        note = "This is a fictional story. " + note
     clean = lambda t: t.replace("<", "").replace(">", "")
     return {
         "snippet": {"title": clean(script.title)[:100], "description": clean(f"{script.description}\n\n{note}")[:4900],
                     "tags": [t[:30] for t in script.tags[:12]], "categoryId": "24" if ch.get("fiction") else "27",
-                    "defaultLanguage": ch["language"], "defaultAudioLanguage": ch["language"]},
+                    "defaultLanguage": "en", "defaultAudioLanguage": "en"},
         "status": {"privacyStatus": ch["publish"], "selfDeclaredMadeForKids": False, "containsSyntheticMedia": True},
     }
 
@@ -44,28 +44,40 @@ def upload(cid, path, body):
     done = None
     while done is None:
         _, done = req.next_chunk(num_retries=5)
-    return done["id"]
+    yt, yid = service(cid), done["id"]
+    got = yt.videos().list(part="status", id=yid).execute()["items"]
+    if not got or got[0]["status"].get("containsSyntheticMedia") is not True:    # the AI label is reported not to stick on every upload
+        yt.videos().update(part="status", body={"id": yid, "status": body["status"]}).execute()
+    return yid
 
 
 def collect(cid, store):
-    """Save today's numbers for the channel and each of its videos."""
+    """Save today's numbers for the channel and each video. Returns [(youtube id, what YouTube did, serious)]."""
     yt, day = service(cid), now().strftime("%Y-%m-%d")
     c = yt.channels().list(part="statistics", mine=True).execute()["items"][0]["statistics"]
     store.run("insert or replace into channel_stats values(?,?,?,?,?)", cid, day, int(c.get("subscriberCount", 0)),
               int(c["viewCount"]), int(c["videoCount"]))
-    ids = [r["youtube_id"] for r in store.all(
-        "select youtube_id from videos where channel=? and youtube_id is not null order by id desc limit 200", cid)]
-    extra = {}
+    ours = {r["youtube_id"]: r["visibility"] for r in store.all(
+        "select youtube_id,visibility from videos where channel=? and status='published' and youtube_id is not null order by id desc limit 200", cid)}
+    ids, extra, seen, trouble = list(ours), {}, set(), []
     if ids:
         rows = service(cid, "youtubeAnalytics", "v2").reports().query(
             ids="channel==MINE", startDate=(now() - timedelta(days=365)).strftime("%Y-%m-%d"), endDate=day, dimensions="video",
             metrics="views,averageViewPercentage,estimatedMinutesWatched,subscribersGained", sort="-views", maxResults=200).execute()
         extra = {r[0]: r[2:] for r in rows.get("rows", [])}
     for i in range(0, len(ids), 50):
-        for v in yt.videos().list(part="statistics", id=",".join(ids[i:i + 50])).execute()["items"]:
-            s, e = v["statistics"], extra.get(v["id"], [None, None, None])
+        for v in yt.videos().list(part="statistics,status,contentDetails", id=",".join(ids[i:i + 50])).execute()["items"]:
+            s, e, st = v["statistics"], extra.get(v["id"], [None, None, None]), v["status"]
+            seen.add(v["id"])
             store.run("insert or replace into video_stats values(?,?,?,?,?,?,?,?)", v["id"], day, int(s.get("viewCount", 0)),
                       int(s.get("likeCount", 0)), int(s.get("commentCount", 0)), *e)
+            if st.get("uploadStatus") in ("rejected", "failed", "deleted"):
+                trouble.append((v["id"], f"YouTube marked it {st['uploadStatus']}: {st.get('rejectionReason') or st.get('failureReason') or 'no reason given'}", True))
+            elif st.get("privacyStatus") == "private" and ours[v["id"]] == "public":
+                trouble.append((v["id"], "it was uploaded as public and is now private", True))
+            elif v.get("contentDetails", {}).get("contentRating", {}).get("ytRating") == "ytAgeRestricted":
+                trouble.append((v["id"], "YouTube put an age restriction on it", False))
+    return trouble + [(i, "it is no longer on YouTube", True) for i in ids if i not in seen]
 
 
 def top_shorts(ch):

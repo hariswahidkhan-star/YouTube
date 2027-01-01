@@ -1,4 +1,5 @@
 # One block per channel. Set active: false to pause a channel.
+# style: each channel has its own caption colour, caption position, letter case and dust, so the five never share one template.
 # publish: draft (render only) | private (upload, hidden) | public (fully automatic)
 defaults:
   publish: public
@@ -10,6 +11,7 @@ defaults:
 
 channels:
   history:
+    style: {accent: "#FFD60A", captions: low, upper: false, dust: true}
     name: "Strange But Documented"
     language: en
     voice: am_fenrir
@@ -22,6 +24,7 @@ channels:
     audience: "US/UK viewers 16-40 who like strange true stories"
     look: "cinematic film still, period accurate, dramatic golden light, volumetric dust, moody, highly detailed, 35mm"
   mystery:
+    style: {accent: "#8FD8FF", captions: centre, upper: true, dust: false}
     name: "The Cold Archive"
     language: en
     voice: am_michael
@@ -34,6 +37,7 @@ channels:
     audience: "US/UK viewers 20-45"
     look: "cinematic noir film still, cold blue light, fog, film grain, 35mm"
   science:
+    style: {accent: "#6BFF9E", captions: low, upper: false, dust: false}
     name: "Why Though Science"
     language: en
     voice: af_heart
@@ -46,6 +50,7 @@ channels:
     audience: "curious US/UK viewers 14-35"
     look: "ultra detailed macro photography, vivid colour, clean studio light"
   education:
+    style: {accent: "#FF9A4D", captions: centre, upper: false, dust: false}
     name: "Career Blueprint"
     language: en
     voice: am_puck
@@ -58,6 +63,7 @@ channels:
     audience: "students and working professionals"
     look: "modern editorial photograph, bright natural light, shallow depth of field"
   microdrama:
+    style: {accent: "#FF6B8A", captions: low, upper: true, dust: true}
     name: "One Last Secret"
     language: en
     voice: af_bella

@@ -16,6 +16,7 @@ create table if not exists channel_stats(channel text, day text, subs int, views
 create table if not exists settings(key text primary key, value text);
 create table if not exists spend(id integer primary key, at text, provider text, usd real, channel text);
 create table if not exists tools(name text primary key, state text, detail text, paused_until text, balance text, checked text);
+create table if not exists audits(id integer primary key, video_id int, at text, draft int, auditor text, approved int, score int, problems text);
 create table if not exists jobs(id integer primary key, kind text, channel text, args text, status text default 'waiting',
   result text, video_id int, created text);
 """
@@ -35,6 +36,11 @@ class Store:
         self.path = str(path)
         with self.db() as d:
             d.executescript("pragma journal_mode=wal;" + SCHEMA)
+            for column in ("approved int default 0", "stored int default 0", "visibility text"):   # databases made by older versions
+                try:
+                    d.execute(f"alter table videos add column {column}")
+                except sqlite3.OperationalError:
+                    pass
 
     @contextmanager
     def db(self):
@@ -83,6 +89,15 @@ class Store:
 
     def pay(self, provider, usd, channel):
         self.run("insert into spend(at,provider,usd,channel) values(?,?,?,?)", stamp(), provider, usd, channel)
+
+    def audit(self, video_id, draft, auditor, review):
+        """Every verdict is kept, so there is a record of why each video was allowed out."""
+        self.run("insert into audits(video_id,at,draft,auditor,approved,score,problems) values(?,?,?,?,?,?,?)", video_id, stamp(), draft, auditor,
+                 int(review.approved), review.score, json.dumps(review.problems, ensure_ascii=False))
+
+    def audits(self, video_id):
+        return [{**r, "problems": json.loads(r["problems"])} for r in
+                self.all("select at,draft,auditor,approved,score,problems from audits where video_id=? order by id", video_id)]
 
     def queue(self, kind, channel, **args):
         return self.run("insert into jobs(kind,channel,args,created) values(?,?,?,?)", kind, channel, json.dumps(args, ensure_ascii=False), stamp())

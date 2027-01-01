@@ -28,7 +28,7 @@ def _espeak(lang):
     from phonemizer.backend.espeak.wrapper import EspeakWrapper
     EspeakWrapper.set_library(espeakng_loader.get_library_path())
     EspeakWrapper.set_data_path(espeakng_loader.get_data_path())
-    return EspeakBackend({"hi": "hi", "en": "en-us"}[lang], preserve_punctuation=True, with_stress=True,
+    return EspeakBackend({"en": "en-us"}[lang], preserve_punctuation=True, with_stress=True,
                          tie="^", language_switch="remove-flags")
 
 

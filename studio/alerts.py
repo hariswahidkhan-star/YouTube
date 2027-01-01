@@ -10,11 +10,11 @@ def configured():
     return all(os.environ.get(k) for k in ("SMTP_HOST", "SMTP_USER", "SMTP_PASSWORD", "ALERT_EMAIL"))
 
 
-def send(store, key, subject, body):
+def send(store, key, subject, body, level="warning"):
     day = now().strftime("%Y-%m-%d")
     if store.get(f"alert:{key}") == day:
         return False
-    store.log("system", "Alerts", subject, "warning")
+    store.log("system", "Alerts", subject, level)
     if configured():
         m = EmailMessage()
         m["Subject"], m["From"], m["To"] = f"[Studio] {subject}", os.environ["SMTP_USER"], os.environ["ALERT_EMAIL"]

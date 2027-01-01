@@ -193,7 +193,8 @@ def _ready(store, tmp_path, n, approved=1):
     (f / "script.json").write_text(script.model_dump_json(), encoding="utf-8")
     (f / "video.mp4").write_bytes(b"film%d" % n)
     (f / "cover.jpg").write_bytes(b"c")
-    return f, store.run("insert into videos(channel,title,status,approved,folder,created) values('history','t','ready',?,?,'2026-12-01T00:00:00Z')", approved, str(f))
+    return f, store.run("insert into videos(channel,title,text,status,approved,seconds,folder,created) values('history','t',?,'ready',?,36,?,'2026-12-01T00:00:00Z')",
+                        f"story number {n} about something else entirely", approved, str(f))
 
 
 def test_backlog_goes_to_r2_and_uploads_on_schedule(store, ch, monkeypatch, tmp_path):
@@ -242,3 +243,17 @@ def test_motion_that_stops_early_keeps_finished_clips(store, tmp_path, monkeypat
         raise providers.subprocess.CalledProcessError(137, "motion")
     monkeypatch.setattr(providers.subprocess, "run", crash)
     assert box.moving(jobs, {"id": "history"}, tmp_path) == [jobs[0]["out"]]
+
+
+def test_anything_not_in_english_is_sent_back():
+    for field in ("title", "description"):
+        assert any("English only" in p for p in agents.structure_problems(script.model_copy(update={field: "वो औरत नाचती रही"})))
+        assert any("English only" in p for p in agents.structure_problems(script.model_copy(update={field: "وہ عورت ناچتی رہی"})))
+    assert not agents.structure_problems(script.model_copy(update={"title": "Café déjà vu – “it’s” 400… people"}))
+
+
+def test_every_channel_has_its_own_voice_look_and_caption_style(store):
+    c = list(pipeline.channels(store).values())
+    for field in ("voice", "look", "name", "niche"):
+        assert len({x[field] for x in c}) == 5
+    assert len({tuple(sorted(x["style"].items())) for x in c}) == 5 and all(set(x["style"]) == set(render.STYLE) for x in c)

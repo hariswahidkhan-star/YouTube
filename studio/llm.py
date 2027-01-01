@@ -1,5 +1,6 @@
 """Claude calls: one for web research, one for structured answers."""
 import base64
+import threading
 
 import anthropic
 import pydantic
@@ -15,14 +16,15 @@ class AgentError(RuntimeError):
 class LLM:
     def __init__(self, client=None):
         self.client = client or anthropic.Anthropic()
-        self.spent = 0.0
+        self.spent, self._lock = 0.0, threading.Lock()
 
     def _count(self, usage):
         """Approximate spend at list price: $4 in, $20 out per million tokens, $0.01 per search."""
         n = lambda o, k: getattr(o, k, 0) or 0
-        self.spent += (n(usage, "input_tokens") * 4 + n(usage, "cache_creation_input_tokens") * 5
-                       + n(usage, "cache_read_input_tokens") * .2 + n(usage, "output_tokens") * 20) / 1e6
-        self.spent += n(getattr(usage, "server_tool_use", None), "web_search_requests") * .01
+        cost = (n(usage, "input_tokens") * 4 + n(usage, "cache_creation_input_tokens") * 5
+                + n(usage, "cache_read_input_tokens") * .2 + n(usage, "output_tokens") * 20) / 1e6
+        with self._lock:
+            self.spent += cost + n(getattr(usage, "server_tool_use", None), "web_search_requests") * .01
 
     def ask(self, system, prompt, schema, images=(), effort="medium"):
         content = [

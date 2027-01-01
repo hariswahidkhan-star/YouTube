@@ -11,10 +11,25 @@ check it, make the video, upload it, read the results and adjust. An admin panel
 | Career Blueprint | English | Study methods and certifications |
 | One Last Secret | English | Fictional suspense stories |
 
+## The 25 agents
+
+Twelve think: Researcher, Writer, five policy auditors (Originality, Safety, Advertiser, Metadata, Rights), Fact checker,
+Quality critic, Picture reviewer, Scout and Learner. Thirteen work: Voice, Pictures, Motion, Music, Editor, Tool manager,
+Backlog scheduler, Release auditor, Watchdog, Storage, Publisher, Analytics and Alerts. No agent approves its own work.
+
+Each auditor has its own rule file in `rules/audit_*.md`, written from YouTube's published policies as researched in
+January 2027 (see `reports/`). Every verdict is stored with the video, so there is a record of why it was allowed out.
+The Release auditor is plain code: without the AI label, an approval and a length of 10 to 60 seconds, nothing uploads.
+If YouTube removes, rejects or hides a video, the Watchdog pauses that channel and emails you. No set of checks can
+guarantee that YouTube will never act against a channel; these lower the risk and leave a record.
+
+`python -m studio selftest` runs each one once for real and uploads nothing. An agent whose key is missing is reported as
+skipped, with the key it needs. The panel's Agents page shows the last result, and Claude can run it with `test_agents`.
+
 ## How one video is made
 
-Researcher (two or more sources) → Writer → Policy → Fact check → Quality → Voice → Pictures →
-Picture review → Clips → Music → Editor → Publisher. Weekly: Scout studies top Shorts in the niche
+Researcher (two or more sources) → Writer → five policy auditors → Fact checker → Quality critic → Voice → Pictures →
+Picture reviewer → Motion → Music → Editor → Backlog → Release auditor → Publisher. Weekly: Scout studies top Shorts in the niche
 and Learner studies this channel's numbers; both feed the Writer.
 
 A script gets three drafts. If it still fails, it is dropped and the next idea is used. Nobody is asked.

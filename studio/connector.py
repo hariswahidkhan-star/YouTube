@@ -11,6 +11,7 @@ from mcp.types import ToolAnnotations
 from . import agents, panel, storage, youtube
 from .models import Script
 from .pipeline import channels, guidance, results
+from .selftest import ORDER, roster
 from .signin import SCOPE
 
 READ = ToolAnnotations(read_only_hint=True)
@@ -90,9 +91,9 @@ def build(store, base, provider):
 
     @mcp.tool(annotations=READ)
     def get_video(video_id: int) -> dict:
-        """One video: its script text, every step the agents took, and a link to watch it in the admin panel."""
+        """One video: its script text, every auditor's verdict, every step the agents took, and a link to watch it in the admin panel."""
         v = video(video_id)
-        return {**{k: x for k, x in v.items() if k != "folder"}, "watch": f"{base}/media/{video_id}/video.mp4",
+        return {**{k: x for k, x in v.items() if k != "folder"}, "watch": f"{base}/media/{video_id}/video.mp4", "checks": store.audits(video_id),
                 "steps": store.all("select at,agent,level,message from events where video_id=? order by id", video_id)}
 
     @mcp.tool(annotations=READ)
@@ -140,7 +141,7 @@ def build(store, base, provider):
 
     @mcp.tool(annotations=READ)
     def request_status(request_id: int) -> dict:
-        """Progress of a request from create_video, make_video_automatically or publish_video."""
+        """Progress of a request from create_video, make_video_automatically, publish_video or test_agents."""
         j = store.one("select id,kind,channel,status,result,video_id from jobs where id=?", request_id)
         if not j:
             raise ValueError(f"no request {request_id}")
@@ -155,6 +156,7 @@ def build(store, base, provider):
             raise ValueError(f"video is {v['status']}, not ready")
         if not youtube.connected(v["channel"]):
             raise ValueError(f"YouTube is not connected for {v['channel']}; use setup_links")
+        store.update(video_id, approved=1)    # asking for the upload is the approval
         return {"request_id": store.queue("publish", v["channel"], video_id=video_id, visibility=visibility)}
 
     @mcp.tool(annotations=PUBLIC)
@@ -200,6 +202,19 @@ def build(store, base, provider):
         """Stop or restart all automatic work on every channel."""
         panel.change(store, {"kind": "paused", "value": paused}, "Connector")
         return {"paused": paused}
+
+    @mcp.tool(annotations=READ)
+    def agents_status() -> list[dict]:
+        """All 25 agents: what each one does and the result of its last real test."""
+        return roster(store)
+
+    @mcp.tool(annotations=WRITE)
+    def test_agents(only: list[str] = []) -> dict:
+        """Run each agent once for real (all, or the ids given). Uploads nothing. Costs about a dollar of Claude credit when a key is saved."""
+        unknown = set(only) - set(ORDER)
+        if unknown:
+            raise ValueError(f"no agent called {', '.join(sorted(unknown))}; use {', '.join(ORDER)}")
+        return {"request_id": store.queue("selftest", "system", only=only or None)}
 
     @mcp.tool(annotations=READ)
     def setup_links() -> dict:

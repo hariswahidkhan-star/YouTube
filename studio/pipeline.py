@@ -12,7 +12,7 @@ import yaml
 
 from . import agents, alerts, media, motion, render, storage, youtube
 from .llm import LLM, AgentError
-from .models import Script
+from .models import Review, Script
 from .store import now, stamp
 
 EDITABLE = ("active", "publish", "shorts_per_day", "backlog")
@@ -53,23 +53,27 @@ class Studio:
         self.store.update(vid, stage=name)
         self.store.log(ch["id"], name, message, video_id=vid)
 
+    def verdict(self, ch, vid, draft, name, r):
+        self.store.audit(vid, draft, name, r)
+        self.stage(ch, vid, name, "approved" if r.approved else "; ".join(r.problems))
+        return [] if r.approved else [f"{name}: {p}" for p in r.problems or ["rejected without a reason"]]
+
+    def board(self, ch, script, vid, draft, past):
+        """Five policy auditors read the draft side by side. Returns every problem any of them found."""
+        return [p for key, r in agents.audit(self.llm, ch, script, past).items() for p in self.verdict(ch, vid, draft, agents.AUDITORS[key][0], r)]
+
     def approve_script(self, ch, idea, fmt, vid):
-        """Writer against four reviewers; up to three drafts."""
+        """The Writer against the structure check, the audit board, the Fact checker and the Quality critic; up to three drafts."""
         past, hints = self.store.past(ch["id"]), guidance(self.store, ch["id"])
         script, problems = None, []
-        for draft in range(3):
-            self.stage(ch, vid, "Writer", f"draft {draft + 1}: {idea.topic}")
+        for draft in range(1, 4):
+            self.stage(ch, vid, "Writer", f"draft {draft}: {idea.topic}")
             script = agents.writer(self.llm, ch, idea, hints, fmt, problems, script)
-            problems = agents.structure_problems(script)
-            reviews = [("Policy", lambda: agents.policy_checker(self.llm, ch, script, past)),
-                       ("Fact check", lambda: agents.fact_checker(self.llm, ch, script)),
-                       ("Quality", lambda: agents.script_critic(self.llm, ch, script))]
-            for name, check in reviews if not problems else []:
-                r = check()
-                self.stage(ch, vid, name, "approved" if r.approved else "; ".join(r.problems))
-                if not r.approved:
-                    problems = r.problems or ["rejected without a reason"]
-                    break
+            problems = agents.structure_problems(script) or self.board(ch, script, vid, draft, past)
+            for name, check in (("Fact checker", agents.fact_checker), ("Quality critic", agents.script_critic)):
+                if not problems:
+                    r = check(self.llm, ch, script)
+                    problems = self.verdict(ch, vid, draft, name, r)
             if not problems:
                 return script, r.score
         return None, "; ".join(problems)
@@ -90,12 +94,12 @@ class Studio:
             self.stage(ch, vid, "Pictures", f"{n + 1} of {len(prompts)} with {used}")
         score = None
         for attempt in range(1, 4):
-            film = render.Film(line, total, pics)
+            film = render.Film(line, total, pics, style=ch.get('style'))
             if not review:
                 break
             r = agents.video_critic(self.llm, ch, script, [film.still(k) for k in range(len(film.shots))])
             score = r.score
-            self.stage(ch, vid, "Picture review", "approved" if r.approved else "; ".join(r.problems))
+            self.verdict(ch, vid, attempt, "Picture reviewer", r)
             if r.approved:
                 break
             if attempt == 3:
@@ -129,14 +133,14 @@ class Studio:
         self.stage(ch, vid, "Music", used)
         media.soundtrack(line, total, script.mood, vid, folder / "sound.wav", render.load_audio(bed) if bed else None)
         self.stage(ch, vid, "Editor", f"rendering {total:.0f} seconds")
-        film = render.Film(line, total, pics, clips)
+        film = render.Film(line, total, pics, clips, ch.get('style'))
         out = render.render(film, folder / "sound.wav", folder / "video.mp4")
         (folder / "cover.jpg").write_bytes(film.still(0))
         if review and clips:
             r = agents.video_critic(self.llm, ch, script, [film.still(k) for k in range(len(film.shots))])
             if not r.approved:
                 self.stage(ch, vid, "Picture review", "moving shots rejected, using stills: " + "; ".join(r.problems))
-                film = render.Film(line, total, pics)
+                film = render.Film(line, total, pics, style=ch.get('style'))
                 render.render(film, folder / "sound.wav", out)
         self.store.update(vid, seconds=total, **({"score": score} if score is not None else {}))
         return out
@@ -161,18 +165,111 @@ class Studio:
                 alerts.send(self.store, "r2", "Videos cannot be saved to R2", f"They are still safe on the server.\n\n{e}")
                 return
 
+    def release_problems(self, ch, v, script, body):
+        """The last gate before anything goes out. It uses no model, so it cannot be argued with."""
+        out, text = agents.structure_problems(script), body["snippet"]["description"]
+        if body["status"].get("containsSyntheticMedia") is not True or "made with AI" not in text:
+            out.append("the AI label or the AI note in the description is missing")
+        if body["status"].get("selfDeclaredMadeForKids") is not False:
+            out.append("the audience setting is not 'not made for kids'")
+        if ch.get("fiction") and "fictional story" not in text:
+            out.append("a fiction video must say it is fiction")
+        if not v["approved"]:
+            out.append("nobody has approved this video")
+        if not 10 <= (v["seconds"] or 0) <= 60:    # over a minute, one music claim blocks a Short everywhere
+            out.append(f"its length of {v['seconds'] or 0:.0f} seconds is outside 10 to 60")
+        last = {a["auditor"]: a for a in self.store.audits(v["id"]) if a["auditor"] != "Release auditor"}
+        out += [f"the {name} did not approve it" for name, a in last.items() if not a["approved"]]
+        sent = self.store.all("select title,text from videos where channel=? and status='published' and id!=?", ch["id"], v["id"])
+        dup = agents.repeat_of(v["text"] or agents.script_text(script), sent)
+        if dup:
+            out.append(f"it repeats the published video '{dup}'")
+        return out
+
     def publish(self, ch, vid):
-        """Upload one finished video to YouTube, fetching it from R2 if this server no longer has it."""
+        """Upload one finished video to YouTube, fetching it from R2 if this server no longer has it. Returns whether it went out."""
         v = self.store.one("select * from videos where id=?", vid)
         folder = Path(v["folder"])
         if v["stored"]:
             storage.fetch(folder)
         script = Script.model_validate_json((folder / "script.json").read_text(encoding="utf-8"))
-        yid = youtube.upload(ch["id"], folder / "video.mp4", youtube.upload_body(script, ch))
-        self.store.update(vid, status="published", stage="Published", youtube_id=yid, published=stamp())
+        body = youtube.upload_body(script, ch)
+        problems = self.release_problems(ch, v, script, body)
+        self.store.audit(vid, 0, "Release auditor", Review(approved=not problems, score=0 if problems else 100, problems=problems))
+        if problems:
+            self.store.update(vid, status="rejected", reason="Release auditor: " + "; ".join(problems))
+            self.store.log(ch["id"], "Release auditor", "held back: " + "; ".join(problems), "warning", vid)
+            return False
+        yid = youtube.upload(ch["id"], folder / "video.mp4", body)
+        self.store.update(vid, status="published", stage="Published", youtube_id=yid, published=stamp(), visibility=ch["publish"])
         self.store.log(ch["id"], "Publisher", f"uploaded as {ch['publish']}", video_id=vid)
         if v["stored"]:
             shutil.rmtree(folder)    # the copy in R2 was checked when it was saved
+        return True
+
+    def waiting(self, cid):
+        return self.store.all("select id from videos where channel=? and status='ready' and approved=1 order by id", cid)
+
+    def publish_due(self, ch):
+        """Evenly spaced uploads, never more than the channel's daily number."""
+        if not ch["active"] or ch["publish"] == "draft" or not youtube.connected(ch["id"]):
+            return False
+        sent = self.store.all("select published from videos where channel=? and published is not null order by published desc limit 10", ch["id"])
+        if sum(r["published"][:10] == now().strftime("%Y-%m-%d") for r in sent) >= ch["shorts_per_day"]:
+            return False
+        gap = timedelta(hours=18 / ch["shorts_per_day"])
+        return not sent or now() - datetime.strptime(sent[0]["published"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) >= gap
+
+    def make_due(self, ch):
+        """Keep making until the backlog is full."""
+        started = self.store.one("select count(*) n from videos where channel=? and created>=?", ch["id"], now().strftime("%Y-%m-%d"))["n"]
+        return bool(ch["active"] and self.can_write and len(self.waiting(ch["id"])) < ch["backlog"] and started < ATTEMPTS
+                    and self.store.today_ai(ch["id"]) < ch["daily_ai_budget_usd"])
+
+    def watchdog(self, ch, youtube_id, what, serious):
+        """If YouTube removes, rejects or hides a video, the channel stops itself and the owner is told."""
+        v = self.store.one("select id,title from videos where youtube_id=?", youtube_id)
+        if not serious:
+            if not self.store.get(f"flag:{youtube_id}"):
+                self.store.set(f"flag:{youtube_id}", what)
+                alerts.send(self.store, f"flag:{youtube_id}", f"{ch['name']}: {what}", f"Video: {v['title']}\n\nThe channel keeps running. "
+                            "Look at the video in YouTube Studio to see why.")
+            return
+        self.store.update(v["id"], status="removed", reason=what)
+        self.store.set(f"channel:{ch['id']}", {**self.store.get(f"channel:{ch['id']}", {}), "active": False})
+        self.store.log(ch["id"], "Watchdog", f"channel paused: {what}", "error", v["id"])
+        alerts.send(self.store, f"removed:{youtube_id}", f"{ch['name']} has paused itself: YouTube acted on a video",
+                    f"Video: {v['title']}\nWhat happened: {what}\n\nThe channel makes and uploads nothing until you switch it on again "
+                    "in the panel. Check YouTube Studio and your email from YouTube for a strike or a policy notice first.")
+
+    def report(self):
+        """One email a week with every channel's numbers."""
+        week = now().strftime("%G-%V")
+        if self.store.get("reported") == week or not alerts.configured():
+            return
+        lines, since = [], stamp(now() - timedelta(days=7))
+        for cid, ch in channels(self.store).items():
+            h = self.store.all("select subs,views from channel_stats where channel=? order by day desc limit 8", cid)
+            sent = self.store.one("select count(*) n from videos where channel=? and published>=?", cid, since)["n"]
+            numbers = (f"{h[0]['subs']:,} subscribers ({h[0]['subs'] - h[-1]['subs']:+,}), {h[0]['views']:,} views ({h[0]['views'] - h[-1]['views']:+,})"
+                       if h else "not connected to YouTube yet")
+            lines.append(f"{ch['name']}: {numbers}; {sent} uploaded this week, {len(self.waiting(cid))} waiting" + ("" if ch["active"] else "; PAUSED"))
+        dropped = self.store.one("select count(*) n from videos where status in ('rejected','failed','removed') and created>=?", since)["n"]
+        alerts.send(self.store, f"report:{week}", "Weekly report", "\n".join(lines) + f"\n\nDropped by the checks or failed this week: {dropped}"
+                    f"\nPaid tools this month: ${self.store.month_spend():.2f} of ${self.tools.budget():.0f}", "info")
+        self.store.set("reported", week)
+
+    def tidy(self):
+        """Free disk space: leftovers of dropped videos after a week, uploaded ones after a month."""
+        for v in self.store.all("select id,folder,status,coalesce(published,created) at from videos where folder is not null and stored=0 "
+                                "and status in ('rejected','failed','published')"):
+            if v["at"] < stamp(now() - timedelta(days=30 if v["status"] == "published" else 7)):
+                shutil.rmtree(v["folder"], ignore_errors=True)
+                self.store.update(v["id"], folder=None)
+        free = shutil.disk_usage(".").free / 1e9
+        if free < 10:
+            alerts.send(self.store, "disk", "The server is running out of disk space",
+                        f"{free:.0f} GB are left. Connect Cloudflare R2 on the keys page, or give the server a bigger disk.")
 
     def waiting(self, cid):
         return self.store.all("select id from videos where channel=? and status='ready' and approved=1 order by id", cid)
@@ -199,6 +296,12 @@ class Studio:
                              ch["id"], script.title, script.title, script.mood, script.takeaway, agents.script_text(script), stamp())
         if job:
             self.store.run("update jobs set video_id=? where id=?", vid, job)
+        if self.can_write:    # with a key on the server, chat scripts face the same auditors
+            problems = self.board(ch, script, vid, 1, self.store.past(ch["id"]))
+            self._bill(ch["id"], vid)
+            if problems:
+                self.store.update(vid, status="rejected", reason="; ".join(problems)[:500])
+                raise AgentError("sent back by the auditors: " + "; ".join(problems))
         try:
             self.produce(ch, script, vid, review=False)
             self.keep(ch, vid, approved=False)
@@ -211,9 +314,13 @@ class Studio:
         """Work requested through the connector, oldest first."""
         while j := self.store.one("select * from jobs where status='waiting' order by id limit 1"):
             self.store.run("update jobs set status='working' where id=?", j["id"])
-            ch, args = channels(self.store)[j["channel"]], json.loads(j["args"])
+            ch, args = channels(self.store).get(j["channel"]), json.loads(j["args"])
             try:
-                if j["kind"] == "script":
+                if j["kind"] == "selftest":
+                    from . import selftest
+                    got, vid = [r["status"] for r in selftest.run(self.store, args.get("only"))], None
+                    note = ", ".join(f"{got.count(s)} {s}" for s in ("passed", "failed", "skipped"))
+                elif j["kind"] == "script":
                     vid, note = self.from_script(ch, Script.model_validate(args["script"]), j["id"]), "ready for review"
                 elif j["kind"] == "auto":
                     vid = self.make(ch)
@@ -222,12 +329,11 @@ class Studio:
                     vid, v = args["video_id"], self.store.one("select * from videos where id=?", args["video_id"])
                     if v["status"] != "ready":
                         raise ValueError(f"video is {v['status']}, not ready")
-                    self.publish({**ch, "publish": args["visibility"]}, vid)
-                    note = "published"
+                    note = "published" if self.publish({**ch, "publish": args["visibility"]}, vid) else "held back by the Release auditor"
                 self.store.run("update jobs set status='done',result=?,video_id=? where id=?", note, vid, j["id"])
             except Exception as e:
                 self.store.run("update jobs set status='failed',result=? where id=?", str(e)[:500], j["id"])
-                self.store.log(ch["id"], "Studio", f"request {j['id']} failed: {e}", "error")
+                self.store.log(j["channel"], "Studio", f"request {j['id']} failed: {e}", "error")
 
     def make(self, ch):
         """One finished video, or None."""
@@ -270,7 +376,8 @@ class Studio:
             return
         today = now().strftime("%Y-%m-%d")
         if self.store.get(f"stats:{cid}") != today:
-            youtube.collect(cid, self.store)
+            for trouble in youtube.collect(cid, self.store):
+                self.watchdog(ch, *trouble)
             self.store.set(f"stats:{cid}", today)
             self.store.log(cid, "Analytics", "numbers updated")
         week = now().strftime("%G-%V")
@@ -294,6 +401,8 @@ class Studio:
         import anthropic
         self.tools.check_balances()
         self.back_up()
+        self.tidy()
+        self.report()
         for cid, ch in channels(self.store).items():
             if self.store.get("paused", False) or (pick and cid != pick):
                 continue
