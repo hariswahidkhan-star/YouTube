@@ -1,19 +1,11 @@
-"""Admin panel: a small password-protected web server over the studio database."""
-import base64
-import hmac
+"""What the admin panel and the connector show and may change."""
 import json
-import mimetypes
 import os
 import re
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
-from urllib.parse import parse_qs, urlparse
 
 from . import alerts, youtube
 from .pipeline import EDITABLE, channels
 from .providers import KEYS, TOPUP, Toolbox
-
-PAGE = Path(__file__).parent / "assets/panel.html"
 
 
 def overview(store, days=28):
@@ -48,8 +40,11 @@ def overview(store, days=28):
     }
 
 
-def change(store, body):
-    """Only these settings can be changed from the browser."""
+PROFILE = ("name", "niche", "audience", "look", "search", "voice", "elevenlabs_voice")
+
+
+def change(store, body, who="Panel"):
+    """The only settings that can be changed from outside."""
     kind = body.get("kind")
     if kind == "channel" and body.get("id") in channels(store):
         new = {}
@@ -60,8 +55,12 @@ def change(store, body):
                 new[k] = v
             elif k == "shorts_per_day" and 1 <= int(v) <= 5:
                 new[k] = int(v)
+            elif k == "voice" and not re.fullmatch(r"[ab][fm]_[a-z]+", str(v)):
+                raise ValueError("voice must be an English Kokoro voice such as am_fenrir")
+            elif k in PROFILE and isinstance(v, str) and len(v) <= 500:
+                new[k] = v.strip()
             else:
-                raise ValueError(f"cannot set {k}")
+                raise ValueError(f"cannot set {k} to {v}")
         store.set(f"channel:{body['id']}", {**store.get(f"channel:{body['id']}", {}), **new})
     elif kind == "tool" and any(body.get("name") == t["name"] for j in ("clips", "pictures", "voice", "music") for t in Toolbox(store).cfg[j]):
         store.set(f"tool:{body['name']}", bool(body["on"]))
@@ -73,78 +72,4 @@ def change(store, body):
         store.set("paused", bool(body["value"]))
     else:
         raise ValueError("unknown setting")
-    store.log("system", "Panel", f"changed {json.dumps({k: v for k, v in body.items()}, ensure_ascii=False)}")
-
-
-class Handler(BaseHTTPRequestHandler):
-    store, password = None, ""
-
-    def log_message(self, *a):
-        pass
-
-    def allowed(self):
-        want = "Basic " + base64.b64encode(f"admin:{self.password}".encode()).decode()
-        if hmac.compare_digest(self.headers.get("Authorization", "").encode(), want.encode()):
-            return True
-        self.reply(401, b"Login needed", "text/plain", {"WWW-Authenticate": 'Basic realm="Studio"'})
-
-    def reply(self, code, body, kind="application/json", extra=None):
-        if not isinstance(body, bytes):
-            body = json.dumps(body, ensure_ascii=False).encode()
-        self.send_response(code)
-        for k, v in {"Content-Type": kind, "Content-Length": str(len(body)), "Cache-Control": "no-store", "X-Frame-Options": "DENY",
-                     "X-Content-Type-Options": "nosniff", **(extra or {})}.items():
-            self.send_header(k, v)
-        self.end_headers()
-        self.wfile.write(body)
-
-    def media(self, vid, name):
-        row = self.store.one("select folder from videos where id=?", vid)
-        f = Path(row["folder"]) / name if row and row["folder"] else None
-        if not f or not f.exists():
-            return self.reply(404, b"", "text/plain")
-        size, kind = f.stat().st_size, mimetypes.guess_type(name)[0]
-        m = re.match(r"bytes=(\d+)-(\d*)", self.headers.get("Range", ""))
-        a, b = (int(m[1]), min(int(m[2] or size - 1), size - 1)) if m else (0, size - 1)
-        if a > b:
-            return self.reply(416, b"", "text/plain")
-        with f.open("rb") as h:
-            h.seek(a)
-            self.reply(206 if m else 200, h.read(b - a + 1), kind,
-                       {"Accept-Ranges": "bytes", **({"Content-Range": f"bytes {a}-{b}/{size}"} if m else {})})
-
-    def do_GET(self):
-        if not self.allowed():
-            return
-        u = urlparse(self.path)
-        m = re.fullmatch(r"/media/(\d+)/(video\.mp4|cover\.jpg)", u.path)
-        if u.path == "/":
-            return self.reply(200, PAGE.read_bytes(), "text/html; charset=utf-8")
-        if u.path == "/font.ttf":
-            return self.reply(200, (PAGE.parent / "Baloo2_800ExtraBold.ttf").read_bytes(), "font/ttf")
-        if u.path == "/api/overview":
-            return self.reply(200, overview(self.store, min(365, int(parse_qs(u.query).get("days", ["28"])[0]))))
-        if m:
-            return self.media(int(m[1]), m[2])
-        self.reply(404, b"Not found", "text/plain")
-
-    def do_POST(self):
-        if not self.allowed():
-            return
-        # A custom header cannot be sent by another site's form, which blocks cross-site requests.
-        if self.path != "/api/change" or self.headers.get("X-Studio") != "1":
-            return self.reply(403, {"error": "refused"})
-        try:
-            change(self.store, json.loads(self.rfile.read(min(10000, int(self.headers["Content-Length"])))))
-            self.reply(200, {"ok": True})
-        except (ValueError, KeyError, TypeError) as e:
-            self.reply(400, {"error": str(e)})
-
-
-def serve(store):
-    Handler.store, Handler.password = store, os.environ.get("PANEL_PASSWORD", "")
-    if len(Handler.password) < 10:
-        raise SystemExit("Set PANEL_PASSWORD (10 characters or more) in .env first.")
-    host, port = os.environ.get("PANEL_HOST", "127.0.0.1"), int(os.environ.get("PANEL_PORT", 8080))
-    print(f"Panel: http://{host}:{port}  user: admin")
-    ThreadingHTTPServer((host, port), Handler).serve_forever()
+    store.log("system", who, f"changed {json.dumps({k: v for k, v in body.items()}, ensure_ascii=False)}")

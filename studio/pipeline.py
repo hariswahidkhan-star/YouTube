@@ -1,4 +1,6 @@
 """Runs the agents in order. A video that fails any check is dropped and the next idea is tried; nobody is asked."""
+import json
+import os
 import re
 import time
 import traceback
@@ -32,6 +34,11 @@ class Studio:
     def llm(self):
         self._llm = self._llm or LLM()
         return self._llm
+
+    @property
+    def can_write(self):
+        """Without an API key the studio still uploads, collects numbers and renders scripts sent from the chat."""
+        return bool(self._llm or os.environ.get("ANTHROPIC_API_KEY"))
 
     def _bill(self, cid, vid=None):
         spent, self.llm.spent = self.llm.spent, 0.0
@@ -138,6 +145,45 @@ class Studio:
         self.publish(ch, Script.model_validate_json((folder / "script.json").read_text(encoding="utf-8")), v["id"], folder / "video.mp4")
         return True
 
+    def from_script(self, ch, script, job=None):
+        """A script written in the chat. Claude looks at the frames there and then publishes, so no API key is needed."""
+        vid = self.store.run("insert into videos(channel,title,topic,format,mood,takeaway,text,status,created) values(?,?,?,'chat',?,?,?,'working',?)",
+                             ch["id"], script.title, script.title, script.mood, script.takeaway, agents.script_text(script), stamp())
+        if job:
+            self.store.run("update jobs set video_id=? where id=?", vid, job)
+        try:
+            self.produce(ch, script, vid, review=False)
+            self.store.update(vid, status="ready", stage="Waiting for a look")
+            self.store.log(ch["id"], "Studio", "ready for review in the chat", video_id=vid)
+        except Exception as e:
+            self.store.update(vid, status="failed", reason=str(e)[:500])
+            raise
+        return vid
+
+    def jobs(self):
+        """Work requested through the connector, oldest first."""
+        while j := self.store.one("select * from jobs where status='waiting' order by id limit 1"):
+            self.store.run("update jobs set status='working' where id=?", j["id"])
+            ch, args = channels(self.store)[j["channel"]], json.loads(j["args"])
+            try:
+                if j["kind"] == "script":
+                    vid, note = self.from_script(ch, Script.model_validate(args["script"]), j["id"]), "ready for review"
+                elif j["kind"] == "auto":
+                    vid = self.make(ch)
+                    note = "made" if vid else "no idea passed the checks"
+                else:
+                    vid, v = args["video_id"], self.store.one("select * from videos where id=?", args["video_id"])
+                    if v["status"] != "ready":
+                        raise ValueError(f"video is {v['status']}, not ready")
+                    folder = Path(v["folder"])
+                    self.publish({**ch, "publish": args["visibility"]}, Script.model_validate_json(
+                        (folder / "script.json").read_text(encoding="utf-8")), vid, folder / "video.mp4")
+                    note = self.store.one("select status from videos where id=?", vid)["status"]
+                self.store.run("update jobs set status='done',result=?,video_id=? where id=?", note, vid, j["id"])
+            except Exception as e:
+                self.store.run("update jobs set status='failed',result=? where id=?", str(e)[:500], j["id"])
+                self.store.log(ch["id"], "Studio", f"request {j['id']} failed: {e}", "error")
+
     def make(self, ch):
         """One finished video, or None."""
         cid = ch["id"]
@@ -183,7 +229,7 @@ class Studio:
             self.store.set(f"stats:{cid}", today)
             self.store.log(cid, "Analytics", "numbers updated")
         week = now().strftime("%G-%V")
-        if self.store.get(f"studied:{cid}") == week:
+        if self.store.get(f"studied:{cid}") == week or not self.can_write:
             return
         hits, thumbs = youtube.top_shorts(ch)
         if hits:
@@ -220,7 +266,7 @@ class Studio:
             try:
                 self.study(ch)
                 if pick or self.due(ch):
-                    self.flush(ch) or self.make(ch)
+                    self.flush(ch) or (self.can_write and self.make(ch))
                 self.store.set(f"fails:{cid}", 0)
             except Exception as e:
                 text = str(e)
@@ -238,10 +284,15 @@ class Studio:
 
     def forever(self, minutes=20):
         self.store.run("update videos set status='failed', reason='the studio restarted' where status='working'")
+        self.store.run("update jobs set status='waiting' where status='working'")
+        last = 0.0
         while True:
             self.store.set("heartbeat", stamp())
-            self.once()
-            time.sleep(minutes * 60)
+            self.jobs()
+            if time.time() - last > minutes * 60:
+                last = time.time()
+                self.once()
+            time.sleep(5)
 
 
 def line_prompt(line, k):

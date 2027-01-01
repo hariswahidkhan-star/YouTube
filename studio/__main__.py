@@ -1,4 +1,4 @@
-"""python -m studio run | once [channel] | panel | auth <channel> | demo"""
+"""python -m studio serve | once [channel] | demo"""
 import os
 import sys
 from pathlib import Path
@@ -11,6 +11,8 @@ def load_env():
                 k, v = l.split("=", 1)
                 if v.strip():
                     os.environ.setdefault(k.strip(), v.strip())
+    from .web import load_keys
+    load_keys()
 
 
 def main():
@@ -20,15 +22,10 @@ def main():
     from .store import Store
     cmd, arg = (sys.argv[1:] + ["", ""])[:2]
     store = Store()
-    if cmd == "panel":
-        from .panel import serve
-        return serve(store)
-    if cmd == "auth" and arg in channels(store):
-        from .youtube import authorise
-        return authorise(arg)
     studio = Studio(store, Toolbox(store))
-    if cmd == "run":
-        return studio.forever()
+    if cmd == "serve":
+        from .web import serve
+        return serve(store, studio)
     if cmd == "once":
         return studio.once(arg or None)
     if cmd == "demo":

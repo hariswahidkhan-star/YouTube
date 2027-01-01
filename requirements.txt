@@ -18,4 +18,8 @@ transformers
 accelerate
 safetensors
 pytest
+httpx
+mcp>=2.4
+uvicorn
+python-multipart
 google-auth-oauthlib

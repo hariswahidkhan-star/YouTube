@@ -16,6 +16,8 @@ create table if not exists channel_stats(channel text, day text, subs int, views
 create table if not exists settings(key text primary key, value text);
 create table if not exists spend(id integer primary key, at text, provider text, usd real, channel text);
 create table if not exists tools(name text primary key, state text, detail text, paused_until text, balance text, checked text);
+create table if not exists jobs(id integer primary key, kind text, channel text, args text, status text default 'waiting',
+  result text, video_id int, created text);
 """
 
 
@@ -81,6 +83,9 @@ class Store:
 
     def pay(self, provider, usd, channel):
         self.run("insert into spend(at,provider,usd,channel) values(?,?,?,?)", stamp(), provider, usd, channel)
+
+    def queue(self, kind, channel, **args):
+        return self.run("insert into jobs(kind,channel,args,created) values(?,?,?,?)", kind, channel, json.dumps(args, ensure_ascii=False), stamp())
 
     # tools
     def tool(self, name, state, detail="", hours=0, balance=None):

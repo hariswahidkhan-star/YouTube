@@ -159,7 +159,7 @@ def test_daily_limits(store, ch):
 def test_panel_rejects_unknown_settings(store):
     panel.change(store, {"kind": "channel", "id": "history", "values": {"publish": "draft"}})
     assert pipeline.channels(store)["history"]["publish"] == "draft"
-    for bad in ({"kind": "channel", "id": "history", "values": {"voice": "x"}}, {"kind": "env", "id": "x"}):
+    for bad in ({"kind": "channel", "id": "history", "values": {"language": "x"}}, {"kind": "env", "id": "x"}):
         with pytest.raises(ValueError):
             panel.change(store, bad)
 

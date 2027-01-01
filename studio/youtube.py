@@ -85,10 +85,9 @@ def top_shorts(ch):
     return hits, thumbs
 
 
-def authorise(cid):
-    """Run once per channel on a computer with a browser. Google requires the owner to do this step."""
-    from google_auth_oauthlib.flow import InstalledAppFlow
-    conf = {"installed": {"client_id": os.environ["YT_CLIENT_ID"], "client_secret": os.environ["YT_CLIENT_SECRET"],
-                          "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token"}}
-    c = InstalledAppFlow.from_client_config(conf, SCOPES).run_local_server(port=0, access_type="offline", prompt="consent")
-    print(f"Add this line to .env:\n{token_name(cid)}={c.refresh_token}")
+def sign_in(redirect):
+    """Google's sign-in flow for a channel owner; the callback lands on this server."""
+    from google_auth_oauthlib.flow import Flow
+    conf = {"web": {"client_id": os.environ["YT_CLIENT_ID"], "client_secret": os.environ["YT_CLIENT_SECRET"],
+                    "auth_uri": "https://accounts.google.com/o/oauth2/auth", "token_uri": "https://oauth2.googleapis.com/token"}}
+    return Flow.from_client_config(conf, SCOPES, redirect_uri=redirect)
