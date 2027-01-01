@@ -78,6 +78,18 @@ def _sdxl():
     return p
 
 
+def forget():
+    """Drop the picture model and hand its memory back to the system; the video model needs the room."""
+    import ctypes
+    import gc
+    _sdxl.cache_clear()
+    gc.collect()
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except OSError:
+        pass
+
+
 def picture(prompt, look, folder, attempt=0):
     """Same prompt returns the same file, so a repeated shot costs nothing."""
     key = hashlib.sha256(f"{prompt}|{look}|{attempt}".encode()).hexdigest()

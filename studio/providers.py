@@ -204,7 +204,7 @@ class Toolbox:
         """Free motion for the shots no paid tool made. Returns the files that were finished; the rest stay animated stills."""
         if not jobs or not self.cfg.get("free_motion"):
             return []
-        media._sdxl.cache_clear()    # the picture and video models do not fit in 16 GB together
+        media.forget()    # the picture and video models do not fit in 16 GB together
         plan = Path(folder) / "motion.json"
         plan.write_text(json.dumps(jobs))
         try:
