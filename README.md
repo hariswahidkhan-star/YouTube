@@ -5,11 +5,11 @@ check it, make the video, upload it, read the results and adjust. An admin panel
 
 | Channel | Language | Subject |
 |---|---|---|
-| Ajeeb Itihaas | Hindi | Strange true history |
+| Strange But Documented | English | Strange true history |
 | The Cold Archive | English | Old unsolved mysteries |
 | Why Though Science | English | Everyday science |
 | Career Blueprint | English | Study methods and certifications |
-| Ek Aur Raaz | Hindi | Fictional suspense stories |
+| One Last Secret | English | Fictional suspense stories |
 
 ## How one video is made
 

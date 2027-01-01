@@ -9,16 +9,16 @@ defaults:
 
 channels:
   history:
-    name: "Ajeeb Itihaas"
-    language: hi
-    voice: hm_psi
+    name: "Strange But Documented"
+    language: en
+    voice: am_fenrir
     niche: "Strange but true history: documented events so odd they sound invented"
     formats:
       - "one event told in order, ending on the lesson"
       - "start at the strangest moment, then rewind to the cause"
       - "the decision that made it worse, and what it teaches"
-    search: "अजीब इतिहास सच्ची घटना"
-    audience: "Hindi-speaking viewers 16-40 who like mysteries"
+    search: "strange true history"
+    audience: "US/UK viewers 16-40 who like strange true stories"
     look: "cinematic film still, period accurate, dramatic golden light, volumetric dust, moody, highly detailed, 35mm"
   mystery:
     name: "The Cold Archive"
@@ -47,7 +47,7 @@ channels:
   education:
     name: "Career Blueprint"
     language: en
-    voice: am_michael
+    voice: am_puck
     niche: "Exam technique, study methods and professional certification explainers"
     formats:
       - "common mistake, why it fails, the fix"
@@ -57,15 +57,15 @@ channels:
     audience: "students and working professionals"
     look: "modern editorial photograph, bright natural light, shallow depth of field"
   microdrama:
-    name: "Ek Aur Raaz"
-    language: hi
-    voice: hf_alpha
+    name: "One Last Secret"
+    language: en
+    voice: af_bella
     niche: "Original fictional suspense micro-stories told by a narrator, clearly labelled as fiction, each ending on a cliffhanger"
     formats:
       - "a choice with a hidden cost"
       - "an object that should not be there"
       - "a message from the wrong person"
-    search: "suspense short story hindi"
-    audience: "Hindi-speaking mobile viewers 16-35"
-    look: "cinematic Indian drama film still, moody interior light, shallow depth of field"
+    search: "suspense short story"
+    audience: "US/UK mobile viewers 16-35"
+    look: "cinematic thriller film still, moody interior light, shallow depth of field"
     fiction: true

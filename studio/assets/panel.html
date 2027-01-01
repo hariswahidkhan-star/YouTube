@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio</title>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Studio</title>
 <style>
 @font-face{font-family:Baloo;src:url(/font.ttf);font-display:swap}
 :root{color-scheme:light;--page:#f4f5f7;--card:#fff;--ink:#191919;--soft:#5f6368;--line:#e3e5e8;--wash:#eceef1;--s1:#257de0;--s2:#f47230;--s3:#00b894;--s4:#f2a600;--s5:#ee7fac;--good:#0aac23;--warn:#fbb315;--bad:#dc3c3d}
@@ -47,7 +47,7 @@ usable:['तैयार','Ready to use'],'no key':['की नहीं डा�
 clips:['मूविंग क्लिप्स','Moving clips'],pictures:['तस्वीरें','Pictures'],voice:['आवाज़','Voice'],music:['म्यूज़िक','Music'],order:['ऊपर से नीचे कोशिश होती है। खाली या बंद टूल अपने-आप छूट जाता है।','Tried from top to bottom. Empty or switched-off tools are skipped automatically.'],
 emailon:['ईमेल अलर्ट चालू हैं','Email alerts are on'],emailoff:['ईमेल अलर्ट अभी सेट नहीं हैं','Email alerts are not set up'],lessons:['इस चैनल ने क्या सीखा','What this channel has learned'],playbook:['कैटेगरी की विज़ुअल गाइड','Visual guide for the niche'],none:['अभी कुछ नहीं। पाँच वीडियो के आँकड़े आने पर यहाँ सीख दिखेगी।','Nothing yet. Lessons appear after five videos have numbers.'],nonep:['YouTube जुड़ने के बाद हर हफ़्ते बनेगी।','Written weekly once YouTube is connected.'],
 novid:['अभी कोई वीडियो नहीं। स्टूडियो चालू होते ही यहाँ दिखेंगी।','No videos yet. They appear here once the studio is running.'],table:['टेबल देखें','Show as table'],takeaway:['सीख','Takeaway'],open:['YouTube पर खोलें','Open on YouTube'],close:['बंद करें','Close'],offline:['पैनल सर्वर से जवाब नहीं मिला। दोबारा कोशिश हो रही है।','The panel server did not answer. Trying again.'],best:['सबसे अच्छी','Best performer'],rate:['जाँच में पास','Passed the checks'],nolog:['अभी कोई गतिविधि नहीं।','No activity yet.']};
-let L=localStorage.lang||'hi',tab=location.hash.slice(1)||'home',days=28,D=null,fc='',fs='';const $=i=>document.getElementById(i),t=k=>(T[k]||[k,k])[L=='hi'?0:1];
+let L=localStorage.lang||'en',tab=location.hash.slice(1)||'home',days=28,D=null,fc='',fs='';const $=i=>document.getElementById(i),t=k=>(T[k]||[k,k])[L=='hi'?0:1];
 const el=(n,a={},...c)=>{const e=document.createElement(n);for(const[k,v]of Object.entries(a))k.startsWith('on')?e.addEventListener(k.slice(2),v):k in e&&k!='list'?e[k]=v:e.setAttribute(k,v);e.append(...c.flat().filter(x=>x!=null&&x!==false));return e};
 const N=n=>n==null?'–':new Intl.NumberFormat(L=='hi'?'hi-IN':'en-US',{notation:n>=1e5?'compact':'standard',maximumFractionDigits:1}).format(n),colour=i=>`var(--s${i+1})`,pct=n=>n==null?'–':Math.round(n)+'%';
 const st=(kind,text,x='')=>el('span',{className:`state ${kind} ${x}`},el('i'),text);
