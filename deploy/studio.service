@@ -1,0 +1,13 @@
+[Unit]
+Description=Studio
+After=network-online.target
+
+[Service]
+User=studio
+WorkingDirectory=/opt/studio
+ExecStart=/opt/studio/.venv/bin/python -m studio run
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

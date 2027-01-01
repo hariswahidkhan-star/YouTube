@@ -1,0 +1,13 @@
+[Unit]
+Description=Studio admin panel
+After=network-online.target
+
+[Service]
+User=studio
+WorkingDirectory=/opt/studio
+ExecStart=/opt/studio/.venv/bin/python -m studio panel
+Restart=always
+RestartSec=30
+
+[Install]
+WantedBy=multi-user.target

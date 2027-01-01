@@ -1,0 +1,34 @@
+# The system tries each list from top to bottom. A tool is skipped when its key is
+# missing, its balance has run out, or the monthly budget is used. The last entry in
+# each list is free, so production carries on without any balance at all.
+#
+# One fal.ai or Replicate balance reaches Veo, Kling, Seedance, Wan and Hailuo, so you
+# do not need a separate account with each company. Model names and prices change:
+# check them on the provider's page before topping up.
+
+monthly_budget_usd: 50     # all paid media tools, all channels together
+clips_per_video: 2         # moving shots per video; the rest are animated stills
+pause_hours: 6             # how long an empty or failing tool is left alone
+
+clips:
+  - {name: Seedance 2.5 (fal), via: fal, model: bytedance/seedance-2.5/image-to-video, image_field: image_url, cost: 1.80}
+  - {name: Kling 3.0 Pro (fal), via: fal, model: fal-ai/kling-video/v3/pro/image-to-video, image_field: start_image_url, cost: 1.40}
+  - {name: Wan 3.0 (fal), via: fal, model: alibaba/wan-3.0/image-to-video, image_field: start_image_url, cost: 1.00}
+  - {name: Veo 3.1 Fast (fal), via: fal, model: fal-ai/veo3.1/fast/image-to-video, image_field: image_url, cost: 1.20}
+  - {name: Kling 3 (Replicate), via: replicate, model: kwaivgi/kling-v3-video, image_field: start_image, cost: 1.40}
+  - {name: Veo 3.1 Fast (Replicate), via: replicate, model: google/veo-3.1-fast, image_field: image, cost: 1.20}
+  - {name: Hailuo 2.3 (Replicate), via: replicate, model: minimax/hailuo-2.3, image_field: first_frame_image, cost: 0.30}
+  - {name: Hailuo (Ace Data Cloud), via: acedata, model: minimax-t2v, path: /hailuo/videos, cost: 0.16}
+  - {name: Animated still, via: local}
+
+pictures:
+  - {name: FLUX 1.1 Pro (Replicate), via: replicate, model: black-forest-labs/flux-1.1-pro, cost: 0.04}
+  - {name: SDXL Lightning, via: local}
+
+voice:
+  - {name: ElevenLabs, via: elevenlabs, cost: 0.10}
+  - {name: Kokoro, via: local}
+
+music:
+  - {name: Suno (Ace Data Cloud), via: acedata, model: chirp-v5, path: /suno/audios, cost: 0.06}
+  - {name: Built-in composer, via: local}

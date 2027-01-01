@@ -1,0 +1,71 @@
+# One block per channel. Set active: false to pause a channel.
+# publish: draft (render only) | private (upload, hidden) | public (fully automatic)
+defaults:
+  publish: public
+  active: true
+  shorts_per_day: 1
+  daily_ai_budget_usd: 2        # per channel; no new video starts once today's AI spend passes this
+  elevenlabs_voice: ""          # ElevenLabs voice id for this channel; empty keeps the free voice
+
+channels:
+  history:
+    name: "Ajeeb Itihaas"
+    language: hi
+    voice: hm_psi
+    niche: "Strange but true history: documented events so odd they sound invented"
+    formats:
+      - "one event told in order, ending on the lesson"
+      - "start at the strangest moment, then rewind to the cause"
+      - "the decision that made it worse, and what it teaches"
+    search: "अजीब इतिहास सच्ची घटना"
+    audience: "Hindi-speaking viewers 16-40 who like mysteries"
+    look: "cinematic film still, period accurate, dramatic golden light, volumetric dust, moody, highly detailed, 35mm"
+  mystery:
+    name: "The Cold Archive"
+    language: en
+    voice: am_michael
+    niche: "Unsolved historical mysteries and closed cold cases at least 50 years old; no gore, no accusing living people"
+    formats:
+      - "two theories weighed against the evidence"
+      - "one overlooked clue and what it changes"
+      - "what investigators got wrong and how we know"
+    search: "unsolved mystery history"
+    audience: "US/UK viewers 20-45"
+    look: "cinematic noir film still, cold blue light, fog, film grain, 35mm"
+  science:
+    name: "Why Though Science"
+    language: en
+    voice: af_heart
+    niche: "One surprising everyday science question answered per video"
+    formats:
+      - "question, wrong intuition, real cause"
+      - "an experiment you can picture, then the principle"
+      - "one everyday object explained from the inside"
+    search: "why does science explained"
+    audience: "curious US/UK viewers 14-35"
+    look: "ultra detailed macro photography, vivid colour, clean studio light"
+  education:
+    name: "Career Blueprint"
+    language: en
+    voice: am_michael
+    niche: "Exam technique, study methods and professional certification explainers"
+    formats:
+      - "common mistake, why it fails, the fix"
+      - "one method shown on a worked example"
+      - "two approaches compared with research evidence"
+    search: "study technique exam tips"
+    audience: "students and working professionals"
+    look: "modern editorial photograph, bright natural light, shallow depth of field"
+  microdrama:
+    name: "Ek Aur Raaz"
+    language: hi
+    voice: hf_alpha
+    niche: "Original fictional suspense micro-stories told by a narrator, clearly labelled as fiction, each ending on a cliffhanger"
+    formats:
+      - "a choice with a hidden cost"
+      - "an object that should not be there"
+      - "a message from the wrong person"
+    search: "suspense short story hindi"
+    audience: "Hindi-speaking mobile viewers 16-35"
+    look: "cinematic Indian drama film still, moody interior light, shallow depth of field"
+    fiction: true

@@ -1,0 +1,94 @@
+"""One SQLite file holds everything the panel shows."""
+import json
+import sqlite3
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+SCHEMA = """
+create table if not exists videos(id integer primary key, channel text, title text, topic text, format text, mood text,
+  takeaway text, text text, status text, stage text, reason text, youtube_id text, folder text, seconds real,
+  score int, cost real default 0, created text, published text);
+create table if not exists events(id integer primary key, at text, channel text, video_id int, agent text, level text, message text);
+create table if not exists video_stats(youtube_id text, day text, views int, likes int, comments int, retention real,
+  minutes real, subs int, primary key(youtube_id, day));
+create table if not exists channel_stats(channel text, day text, subs int, views int, videos int, primary key(channel, day));
+create table if not exists settings(key text primary key, value text);
+create table if not exists spend(id integer primary key, at text, provider text, usd real, channel text);
+create table if not exists tools(name text primary key, state text, detail text, paused_until text, balance text, checked text);
+"""
+
+
+def now():
+    return datetime.now(timezone.utc)
+
+
+def stamp(d=None):
+    return (d or now()).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+class Store:
+    def __init__(self, path="data/studio.db"):
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.path = str(path)
+        with self.db() as d:
+            d.executescript("pragma journal_mode=wal;" + SCHEMA)
+
+    @contextmanager
+    def db(self):
+        d = sqlite3.connect(self.path, timeout=30)
+        d.row_factory = sqlite3.Row
+        try:
+            with d:
+                yield d
+        finally:
+            d.close()
+
+    def all(self, q, *a):
+        with self.db() as d:
+            return [dict(r) for r in d.execute(q, a)]
+
+    def one(self, q, *a):
+        return (self.all(q, *a) or [None])[0]
+
+    def run(self, q, *a):
+        with self.db() as d:
+            return d.execute(q, a).lastrowid
+
+    def log(self, channel, agent, message, level="info", video_id=None):
+        print(f"[{channel}] {agent}: {message}", flush=True)
+        self.run("insert into events(at,channel,video_id,agent,level,message) values(?,?,?,?,?,?)",
+                 stamp(), channel, video_id, agent, level, str(message)[:2000])
+
+    def update(self, vid, **f):
+        self.run(f"update videos set {','.join(k + '=?' for k in f)} where id=?", *f.values(), vid)
+
+    def get(self, key, default=None):
+        r = self.one("select value from settings where key=?", key)
+        return json.loads(r["value"]) if r else default
+
+    def set(self, key, value):
+        self.run("insert into settings values(?,?) on conflict(key) do update set value=excluded.value", key, json.dumps(value, ensure_ascii=False))
+
+    def past(self, channel):
+        return self.all("select title,text,format from videos where channel=? and status in ('ready','published') order by id", channel)
+
+    def month_spend(self):
+        return self.one("select coalesce(sum(usd),0) s from spend where provider!='Claude' and at>=?", now().strftime("%Y-%m-01"))["s"]
+
+    def today_ai(self, channel):
+        return self.one("select coalesce(sum(usd),0) s from spend where provider='Claude' and channel=? and at>=?", channel, now().strftime("%Y-%m-%d"))["s"]
+
+    def pay(self, provider, usd, channel):
+        self.run("insert into spend(at,provider,usd,channel) values(?,?,?,?)", stamp(), provider, usd, channel)
+
+    # tools
+    def tool(self, name, state, detail="", hours=0, balance=None):
+        until = stamp(now() + timedelta(hours=hours)) if hours else ""
+        self.run("insert into tools values(?,?,?,?,?,?) on conflict(name) do update set state=excluded.state, detail=excluded.detail,"
+                 "paused_until=excluded.paused_until, balance=coalesce(excluded.balance,balance), checked=excluded.checked",
+                 name, state, detail[:300], until, balance, stamp())
+
+    def paused(self, name):
+        r = self.one("select paused_until p from tools where name=?", name)
+        return bool(r and r["p"] and r["p"] > stamp())
