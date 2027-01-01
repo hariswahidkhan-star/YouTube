@@ -3,7 +3,7 @@ import json
 import os
 import re
 
-from . import alerts, youtube
+from . import alerts, storage, youtube
 from .pipeline import EDITABLE, channels
 from .providers import KEYS, TOPUP, Toolbox
 
@@ -18,6 +18,7 @@ def overview(store, days=28):
                            and s.day=(select max(day) from video_stats where youtube_id=v.youtube_id)""", cid)["r"]
         chans.append({"id": cid, "name": c["name"], "niche": c["niche"], "language": c["language"], "connected": youtube.connected(cid),
                       **{k: c[k] for k in EDITABLE}, "history": hist, "counts": count, "retention": ret,
+                      "waiting": store.one("select count(*) n from videos where channel=? and status='ready' and approved=1", cid)["n"],
                       "lessons": store.get(f"lessons:{cid}", []), "playbook": store.get(f"playbook:{cid}", [])})
     state = {t["name"]: t for t in store.all("select * from tools")}
     listed = []
@@ -30,10 +31,10 @@ def overview(store, days=28):
                            "topup": TOPUP.get(t["via"]), "key": KEYS.get(t["via"])})
     return {
         "channels": chans, "tools": listed, "budget": tools.budget(), "spent": store.month_spend(), "paused": store.get("paused", False),
-        "heartbeat": store.get("heartbeat"), "email": alerts.configured(), "claude": bool(os.environ.get("ANTHROPIC_API_KEY")),
+        "heartbeat": store.get("heartbeat"), "email": alerts.configured(), "r2": storage.connected(), "claude": bool(os.environ.get("ANTHROPIC_API_KEY")),
         "spend": store.all("select provider,round(sum(usd),2) usd from spend where at>=date('now','start of month') group by provider order by usd desc"),
         "videos": store.all("""select v.id,v.channel,v.title,v.status,v.stage,v.reason,v.youtube_id,v.seconds,v.score,round(v.cost,2) cost,v.takeaway,
-          v.created,v.published,v.folder is not null and v.status in ('ready','published') as file,s.views,s.likes,s.comments,s.retention,s.subs from videos v
+          v.created,v.published,v.approved,v.stored,v.folder is not null and v.status in ('ready','published') as file,s.views,s.likes,s.comments,s.retention,s.subs from videos v
           left join video_stats s on s.youtube_id=v.youtube_id and s.day=(select max(day) from video_stats where youtube_id=v.youtube_id)
           order by v.id desc limit 200"""),
         "events": store.all("select at,channel,agent,level,message,video_id from events order by id desc limit 150"),
@@ -54,6 +55,8 @@ def change(store, body, who="Panel"):
             elif k == "publish" and v in ("draft", "private", "public"):
                 new[k] = v
             elif k == "shorts_per_day" and 1 <= int(v) <= 5:
+                new[k] = int(v)
+            elif k == "backlog" and 0 <= int(v) <= 60:
                 new[k] = int(v)
             elif k == "voice" and not re.fullmatch(r"[ab][fm]_[a-z]+", str(v)):
                 raise ValueError("voice must be an English Kokoro voice such as am_fenrir")

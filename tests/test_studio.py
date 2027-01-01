@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from examples.dancing_plague import script
-from studio import agents, alerts, panel, pipeline, providers, render, youtube
+from studio import agents, alerts, panel, pipeline, providers, render, storage, youtube
 from studio.llm import LLM, AgentError
 from studio.models import Idea, IdeaList, Review
 from studio.store import Store
@@ -16,7 +16,7 @@ OK = Review(approved=True, score=90, problems=[])
 
 @pytest.fixture
 def store(tmp_path, monkeypatch):
-    for k in list(providers.KEYS.values()) + ["SMTP_HOST", "YT_CLIENT_ID"]:
+    for k in list(providers.KEYS.values()) + list(storage.KEYS) + ["SMTP_HOST", "YT_CLIENT_ID"]:
         monkeypatch.delenv(k, raising=False)
     return Store(tmp_path / "t.db")
 
@@ -149,11 +149,15 @@ def test_failed_idea_is_dropped_and_next_is_made_without_asking(store, ch, monke
     assert [v["status"] for v in store.all("select status from videos order by id")] == ["rejected", "ready"]
 
 
-def test_daily_limits(store, ch):
+def test_making_stops_when_backlog_is_full_or_money_is_spent(store, ch):
     s = pipeline.Studio(store, None, Brain())
-    assert s.due(ch)
+    small = {**ch, "backlog": 2}
+    for n in range(2):
+        assert s.make_due(small)
+        store.run("insert into videos(channel,status,approved,created) values('history','ready',1,'2026-12-01')")
+    assert not s.make_due(small) and s.make_due({**ch, "backlog": 3})
     store.pay("Claude", 5, "history")
-    assert not s.due(ch)
+    assert not s.make_due({**ch, "backlog": 3})
 
 
 def test_panel_rejects_unknown_settings(store):
@@ -169,14 +173,56 @@ def test_panel_overview_has_no_secrets(store, monkeypatch):
     assert "very-secret-value" not in json.dumps(panel.overview(store))
 
 
-def test_waiting_video_uploads_once_connected(store, ch, monkeypatch, tmp_path):
-    (tmp_path / "script.json").write_text(script.model_dump_json(), encoding="utf-8")
-    add = "insert into videos(channel,title,status,score,folder,created) values('history','t','ready',?,?,'2026-12-01T00:00:00Z')"
-    store.run(add, None, str(tmp_path))   # never reviewed, so it must stay put
-    store.run(add, 90, str(tmp_path))
+class FakeR2:
+    def __init__(self):
+        self.kept = {}
+
+    def upload_file(self, path, bucket, key, ExtraArgs):
+        self.kept[key] = open(path, "rb").read()
+
+    def head_object(self, Bucket, Key):
+        return {"ContentLength": len(self.kept[Key])}
+
+    def download_file(self, bucket, key, path):
+        open(path, "wb").write(self.kept[key])
+
+
+def _ready(store, tmp_path, n, approved=1):
+    f = tmp_path / f"v{n}"
+    f.mkdir()
+    (f / "script.json").write_text(script.model_dump_json(), encoding="utf-8")
+    (f / "video.mp4").write_bytes(b"film%d" % n)
+    (f / "cover.jpg").write_bytes(b"c")
+    return f, store.run("insert into videos(channel,title,status,approved,folder,created) values('history','t','ready',?,?,'2026-12-01T00:00:00Z')", approved, str(f))
+
+
+def test_backlog_goes_to_r2_and_uploads_on_schedule(store, ch, monkeypatch, tmp_path):
+    for k in storage.KEYS:
+        monkeypatch.setenv(k, "x")
+    r2, sent = FakeR2(), []
+    monkeypatch.setattr(storage, "client", lambda: r2)
+    unseen, _ = _ready(store, tmp_path, 0, approved=0)
+    folder, vid = _ready(store, tmp_path, 1)
+    _ready(store, tmp_path, 2)
     s = pipeline.Studio(store, None, Brain())
-    assert s.due(ch) and not s.flush(ch)
+    s.back_up()
+    assert len(r2.kept) == 9 and not store.all("select 1 from videos where stored=0")
+    (folder / "video.mp4").unlink()          # as if the server had been replaced
+    assert not s.publish_due(ch)             # YouTube is not connected
     monkeypatch.setattr(youtube, "connected", lambda c: True)
-    monkeypatch.setattr(youtube, "upload", lambda *a: "abc")
-    assert s.flush(ch) and not s.flush(ch) and not s.due(ch)
-    assert [v["status"] for v in store.all("select status from videos order by id")] == ["ready", "published"]
+    monkeypatch.setattr(youtube, "upload", lambda c, p, b: sent.append(p.read_bytes()) or "abc")
+    assert s.publish_due(ch) and [v["id"] for v in s.waiting("history")][0] == vid
+    s.publish(ch, vid)
+    assert sent == [b"film1"] and not folder.exists() and unseen.exists()
+    assert not s.publish_due(ch)             # one a day is done
+
+
+def test_r2_trouble_keeps_the_local_file(store, ch, monkeypatch, tmp_path):
+    for k in storage.KEYS:
+        monkeypatch.setenv(k, "x")
+    r2 = FakeR2()
+    r2.head_object = lambda Bucket, Key: {"ContentLength": 0}
+    monkeypatch.setattr(storage, "client", lambda: r2)
+    folder, vid = _ready(store, tmp_path, 1)
+    pipeline.Studio(store, None, Brain()).back_up()
+    assert (folder / "video.mp4").exists() and store.one("select stored s from videos")["s"] == 0

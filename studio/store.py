@@ -8,7 +8,7 @@ from pathlib import Path
 SCHEMA = """
 create table if not exists videos(id integer primary key, channel text, title text, topic text, format text, mood text,
   takeaway text, text text, status text, stage text, reason text, youtube_id text, folder text, seconds real,
-  score int, cost real default 0, created text, published text);
+  score int, cost real default 0, created text, published text, approved int default 0, stored int default 0);
 create table if not exists events(id integer primary key, at text, channel text, video_id int, agent text, level text, message text);
 create table if not exists video_stats(youtube_id text, day text, views int, likes int, comments int, retention real,
   minutes real, subs int, primary key(youtube_id, day));

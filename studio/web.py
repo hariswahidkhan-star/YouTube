@@ -14,7 +14,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 
-from . import panel, youtube
+from . import panel, storage, youtube
 from .connector import build
 from .pipeline import channels
 from .providers import KEYS
@@ -24,7 +24,9 @@ ASSETS, SAVED = Path(__file__).parent / "assets", Path("data/keys.json")
 FIELDS = {"ANTHROPIC_API_KEY": "Claude: writes and checks scripts on its own", "YT_CLIENT_ID": "Google OAuth client ID",
           "YT_CLIENT_SECRET": "Google OAuth client secret", "FAL_KEY": "fal.ai: Seedance, Kling, Wan, Veo",
           "REPLICATE_API_TOKEN": "Replicate: Kling, Veo, Hailuo, FLUX", "ACEDATA_API_TOKEN": "Ace Data Cloud: Hailuo, Suno",
-          "ELEVENLABS_API_KEY": "ElevenLabs: voice", "SMTP_HOST": "Email server", "SMTP_USER": "Email user",
+          "ELEVENLABS_API_KEY": "ElevenLabs: voice", "R2_ACCOUNT_ID": "Cloudflare R2: account ID",
+          "R2_ACCESS_KEY_ID": "Cloudflare R2: access key ID", "R2_SECRET_ACCESS_KEY": "Cloudflare R2: secret access key",
+          "R2_BUCKET": "Cloudflare R2: bucket name", "SMTP_HOST": "Email server", "SMTP_USER": "Email user",
           "SMTP_PASSWORD": "Email app password", "ALERT_EMAIL": "Send alerts to"}
 assert set(KEYS.values()) <= set(FIELDS)
 HEAD = {"Cache-Control": "no-store", "X-Frame-Options": "DENY", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"}
@@ -98,8 +100,10 @@ def app(store, base, password):
 
     @route("/media/{vid:int}/{name}")
     async def media(r):
-        name, row = r.path_params["name"], store.one("select folder from videos where id=?", r.path_params["vid"])
+        name, row = r.path_params["name"], store.one("select folder,stored from videos where id=?", r.path_params["vid"])
         f = Path(row["folder"]) / name if row and row["folder"] and name in ("video.mp4", "cover.jpg") else None
+        if f and not f.exists() and row["stored"]:
+            return RedirectResponse(storage.link(row["folder"], name), 302, HEAD)
         return FileResponse(f, headers=HEAD) if f and f.exists() else PlainTextResponse("Not found", 404)
 
     @route("/keys", ("GET", "POST"))

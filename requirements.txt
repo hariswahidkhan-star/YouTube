@@ -20,6 +20,7 @@ safetensors
 pytest
 httpx
 mcp>=2.4
+boto3
 uvicorn
 python-multipart
 google-auth-oauthlib

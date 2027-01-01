@@ -123,6 +123,9 @@ def test_script_from_chat_to_upload(call, store, tmp_path, monkeypatch):
     assert done["status"] == "done" and done["video"]["status"] == "ready"
     vid = done["video_id"]
     assert call("video_frames", video_id=vid)["content"][0]["type"] == "image"
+    assert store.one("select approved a from videos")["a"] == 0
+    call("approve_video", video_id=vid)
+    assert call("studio_overview")["data"]["channels"][0]["waiting"] == 1
     assert call("publish_video", video_id=vid, visibility="private")["isError"]     # YouTube not connected
     monkeypatch.setattr(youtube, "connected", lambda c: True)
     seen = {}

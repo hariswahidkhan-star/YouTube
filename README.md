@@ -54,6 +54,15 @@ docker compose up -d --build
 Without Docker: `pip install -r requirements.txt`, then `python -m studio serve`.
 `python -m studio demo` renders the sample without any keys.
 
+## Backlog and storage
+
+Each channel keeps a backlog of finished videos (7 by default) and uploads from it at its daily number, oldest first.
+Making stops when the backlog is full, so nothing is spent on videos nobody is waiting for.
+
+With Cloudflare R2 connected, every finished video is copied to your bucket and the size checked. After the YouTube upload
+the server's own copy is deleted. Create a private bucket and an R2 API token with "Object Read & Write" for that bucket only,
+then save the four R2 fields on the `/keys` page. Without R2, videos stay on the server.
+
 ## What to edit
 
 | File | Controls |

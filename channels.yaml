@@ -4,6 +4,7 @@ defaults:
   publish: public
   active: true
   shorts_per_day: 1
+  backlog: 7                    # finished videos kept waiting per channel; making stops when it is full
   daily_ai_budget_usd: 2        # per channel; no new video starts once today's AI spend passes this
   elevenlabs_voice: ""          # ElevenLabs voice id for this channel; empty keeps the free voice
 

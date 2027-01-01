@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import shutil
 import time
 import traceback
 from datetime import datetime, timedelta, timezone
@@ -9,12 +10,13 @@ from pathlib import Path
 
 import yaml
 
-from . import agents, alerts, media, render, youtube
+from . import agents, alerts, media, render, storage, youtube
 from .llm import LLM, AgentError
 from .models import Script
 from .store import now, stamp
 
-EDITABLE = ("active", "publish", "shorts_per_day")
+EDITABLE = ("active", "publish", "shorts_per_day", "backlog")
+ATTEMPTS = 6    # most videos started per channel in a day, so a run of failures cannot burn money
 
 
 def channels(store, path="channels.yaml"):
@@ -124,26 +126,57 @@ class Studio:
         self.store.update(vid, seconds=total, **({"score": score} if score is not None else {}))
         return out
 
-    def publish(self, ch, script, vid, path):
-        if ch["publish"] == "draft" or not youtube.connected(ch["id"]):
-            self.store.update(vid, status="ready", stage="Ready")
-            why = "draft mode" if ch["publish"] == "draft" else "YouTube is not connected for this channel yet"
-            self.store.log(ch["id"], "Publisher", f"video is ready but not uploaded: {why}", video_id=vid)
+    def keep(self, ch, vid, approved):
+        """A finished video joins the backlog and gets a copy in R2 when that is connected."""
+        self.store.update(vid, status="ready", stage="In the backlog" if approved else "Waiting for a look", approved=int(approved))
+        self.store.log(ch["id"], "Backlog", "added" if approved else "ready for review in the chat", video_id=vid)
+        self.back_up()
+
+    def back_up(self):
+        """Copy whatever is not in R2 yet. A failure is logged and tried again on the next pass."""
+        if not storage.connected():
             return
-        yid = youtube.upload(ch["id"], path, youtube.upload_body(script, ch))
+        for v in self.store.all("select id,channel,folder from videos where stored=0 and status in ('ready','published') and folder is not null"):
+            try:
+                storage.save(v["folder"])
+                self.store.update(v["id"], stored=1)
+                self.store.log(v["channel"], "Storage", "saved to R2", video_id=v["id"])
+            except Exception as e:
+                self.store.log(v["channel"], "Storage", f"R2 copy failed, will retry: {e}", "warning", v["id"])
+                alerts.send(self.store, "r2", "Videos cannot be saved to R2", f"They are still safe on the server.\n\n{e}")
+                return
+
+    def publish(self, ch, vid):
+        """Upload one finished video to YouTube, fetching it from R2 if this server no longer has it."""
+        v = self.store.one("select * from videos where id=?", vid)
+        folder = Path(v["folder"])
+        if v["stored"]:
+            storage.fetch(folder)
+        script = Script.model_validate_json((folder / "script.json").read_text(encoding="utf-8"))
+        yid = youtube.upload(ch["id"], folder / "video.mp4", youtube.upload_body(script, ch))
         self.store.update(vid, status="published", stage="Published", youtube_id=yid, published=stamp())
         self.store.log(ch["id"], "Publisher", f"uploaded as {ch['publish']}", video_id=vid)
+        if v["stored"]:
+            shutil.rmtree(folder)    # the copy in R2 was checked when it was saved
 
-    def flush(self, ch):
-        """Upload the oldest reviewed video that was finished before YouTube was connected."""
-        if ch["publish"] == "draft" or not youtube.connected(ch["id"]):
+    def waiting(self, cid):
+        return self.store.all("select id from videos where channel=? and status='ready' and approved=1 order by id", cid)
+
+    def publish_due(self, ch):
+        """Evenly spaced uploads, never more than the channel's daily number."""
+        if not ch["active"] or ch["publish"] == "draft" or not youtube.connected(ch["id"]):
             return False
-        v = self.store.one("select id,folder from videos where channel=? and status='ready' and score is not null order by id limit 1", ch["id"])
-        if not v:
+        sent = self.store.all("select published from videos where channel=? and status='published' order by published desc limit 10", ch["id"])
+        if sum(r["published"][:10] == now().strftime("%Y-%m-%d") for r in sent) >= ch["shorts_per_day"]:
             return False
-        folder = Path(v["folder"])
-        self.publish(ch, Script.model_validate_json((folder / "script.json").read_text(encoding="utf-8")), v["id"], folder / "video.mp4")
-        return True
+        gap = timedelta(hours=18 / ch["shorts_per_day"])
+        return not sent or now() - datetime.strptime(sent[0]["published"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) >= gap
+
+    def make_due(self, ch):
+        """Keep making until the backlog is full."""
+        started = self.store.one("select count(*) n from videos where channel=? and created>=?", ch["id"], now().strftime("%Y-%m-%d"))["n"]
+        return bool(ch["active"] and self.can_write and len(self.waiting(ch["id"])) < ch["backlog"] and started < ATTEMPTS
+                    and self.store.today_ai(ch["id"]) < ch["daily_ai_budget_usd"])
 
     def from_script(self, ch, script, job=None):
         """A script written in the chat. Claude looks at the frames there and then publishes, so no API key is needed."""
@@ -153,8 +186,7 @@ class Studio:
             self.store.run("update jobs set video_id=? where id=?", vid, job)
         try:
             self.produce(ch, script, vid, review=False)
-            self.store.update(vid, status="ready", stage="Waiting for a look")
-            self.store.log(ch["id"], "Studio", "ready for review in the chat", video_id=vid)
+            self.keep(ch, vid, approved=False)
         except Exception as e:
             self.store.update(vid, status="failed", reason=str(e)[:500])
             raise
@@ -175,10 +207,8 @@ class Studio:
                     vid, v = args["video_id"], self.store.one("select * from videos where id=?", args["video_id"])
                     if v["status"] != "ready":
                         raise ValueError(f"video is {v['status']}, not ready")
-                    folder = Path(v["folder"])
-                    self.publish({**ch, "publish": args["visibility"]}, Script.model_validate_json(
-                        (folder / "script.json").read_text(encoding="utf-8")), vid, folder / "video.mp4")
-                    note = self.store.one("select status from videos where id=?", vid)["status"]
+                    self.publish({**ch, "publish": args["visibility"]}, vid)
+                    note = "published"
                 self.store.run("update jobs set status='done',result=?,video_id=? where id=?", note, vid, j["id"])
             except Exception as e:
                 self.store.run("update jobs set status='failed',result=? where id=?", str(e)[:500], j["id"])
@@ -205,8 +235,8 @@ class Studio:
                     continue
                 self.store.update(vid, title=script.title, mood=script.mood, takeaway=script.takeaway,
                                   text=agents.script_text(script), score=note)
-                path = self.produce(ch, script, vid)
-                self.publish(ch, script, vid, path)
+                self.produce(ch, script, vid)
+                self.keep(ch, vid, approved=True)
                 return vid
             except AgentError as e:
                 self.store.update(vid, status="rejected", reason=str(e))
@@ -244,29 +274,20 @@ class Studio:
         self.store.set(f"studied:{cid}", week)
         self._bill(cid)
 
-    def due(self, ch):
-        today = now().strftime("%Y-%m-%d")
-        rows = self.store.all("select status,coalesce(published,created) created from videos where channel=? and coalesce(published,created)>=? order by id", ch["id"], today)
-        done = sum(r["status"] in ("ready", "published") for r in rows)
-        if not ch["active"] or done >= ch["shorts_per_day"] or len(rows) >= ch["shorts_per_day"] + 3:
-            return False
-        if self.store.today_ai(ch["id"]) >= ch["daily_ai_budget_usd"]:
-            return False
-        last = self.store.one("select max(coalesce(published,created)) created from videos where channel=? and status in ('ready','published')", ch["id"])
-        gap = timedelta(hours=18 / ch["shorts_per_day"])
-        return not last["created"] or now() - datetime.strptime(last["created"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc) >= gap
-
     def once(self, pick=None):
         """One pass over the channels. Trouble on one channel never stops the others."""
         import anthropic
         self.tools.check_balances()
+        self.back_up()
         for cid, ch in channels(self.store).items():
             if self.store.get("paused", False) or (pick and cid != pick):
                 continue
             try:
                 self.study(ch)
-                if pick or self.due(ch):
-                    self.flush(ch) or (self.can_write and self.make(ch))
+                if self.publish_due(ch) and (ready := self.waiting(cid)):
+                    self.publish(ch, ready[0]["id"])
+                if pick or self.make_due(ch):
+                    self.make(ch)
                 self.store.set(f"fails:{cid}", 0)
             except Exception as e:
                 text = str(e)
