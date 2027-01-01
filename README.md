@@ -75,6 +75,28 @@ Shots that no paid tool makes are animated with LTX-Video on the server itself. 
 shot takes about four minutes, so a whole video takes 40 to 60 minutes. Web sources describe its licence as free for
 commercial use by businesses under 10 million dollars in yearly revenue; read the licence file on its Hugging Face page yourself.
 
+## What protects the channels
+
+- **Five auditors and a release gate** on every video, with each verdict stored (click a video in the panel to read them).
+- **Watchdog**: once a day it asks YouTube about every uploaded video. If one was removed, rejected or made private, that
+  channel pauses itself and you get an email.
+- **A different look per channel**: each has its own voice, picture style, caption colour, caption position and letter case
+  (`style` in `channels.yaml`), and three rotating story structures. YouTube judges sameness across a whole channel, and
+  reports say networks that share one template are removed together.
+- **English only**: a script with any non-Latin text is sent back.
+- **One Google Cloud project** for all five channels, at most 60 seconds per video, one upload a day per channel by default.
+
+The panel's home page shows each channel's progress to the ad revenue tier (1,000 subscribers and 20 million Shorts views in
+90 days for applications from 1 February 2027, as reported in January 2027). A weekly report goes out by email.
+
+## What has and has not been tested
+
+Tested for real in the build session: voice, pictures, motion, music, editor, tool manager, backlog scheduler, release auditor
+and watchdog (`python -m studio selftest`), and the prompts of all twelve thinking agents, each given to a separate Claude
+with planted faults it had to catch. Not yet tested against the real services, because no keys were available: the Claude API
+calls, YouTube upload and analytics, Cloudflare R2, email, and the paid video, picture, voice and music tools. Run the
+self-test on the server after saving the keys; it reports each of these as passed, failed or still missing its key.
+
 ## Backlog and storage
 
 Each channel keeps a backlog of finished videos (7 by default) and uploads from it at its daily number, oldest first.

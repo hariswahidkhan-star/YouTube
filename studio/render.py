@@ -171,7 +171,7 @@ def _part(film, a, b, path):
 
 
 def render(film, sound, out):
-    out = Path(out)
+    out, sound = Path(out).resolve(), Path(sound).resolve()    # ffmpeg reads the list of parts relative to the list itself
     n, jobs = int(film.total * FPS), os.cpu_count() or 2
     parts = [str(out.with_name(f"part{j}.mp4")) for j in range(jobs)]
     with ProcessPoolExecutor(jobs, mp_context=get_context("spawn")) as ex:
