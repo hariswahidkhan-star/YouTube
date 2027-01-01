@@ -15,6 +15,9 @@ huggingface_hub
 torch
 diffusers
 transformers
+sentencepiece
+protobuf
+tiktoken
 accelerate
 safetensors
 pytest

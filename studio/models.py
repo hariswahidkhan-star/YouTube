@@ -19,6 +19,7 @@ class IdeaList(BaseModel):
 class Shot(BaseModel):
     caption_index: int = Field(description="Index of the caption in this line at which the shot starts; first shot is 0")
     image_prompt: str = Field(description="English. One clear subject, period-accurate, no text in the image")
+    motion: str = Field("", description="What visibly moves in this shot and how the camera moves, one sentence")
 
 
 class Line(BaseModel):

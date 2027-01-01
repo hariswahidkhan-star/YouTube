@@ -7,7 +7,8 @@
 # check them on the provider's page before topping up.
 
 monthly_budget_usd: 50     # all paid media tools, all channels together
-clips_per_video: 2         # moving shots per video; the rest are animated stills
+clips_per_video: 2         # shots per video made with the best paid tool that has balance
+free_motion: true          # every other shot moves too, with the free LTX-Video model; slow without a graphics card
 pause_hours: 6             # how long an empty or failing tool is left alone
 
 clips:
@@ -19,7 +20,7 @@ clips:
   - {name: Veo 3.1 Fast (Replicate), via: replicate, model: google/veo-3.1-fast, image_field: image, cost: 1.20}
   - {name: Hailuo 2.3 (Replicate), via: replicate, model: minimax/hailuo-2.3, image_field: first_frame_image, cost: 0.30}
   - {name: Hailuo (Ace Data Cloud), via: acedata, model: minimax-t2v, path: /hailuo/videos, cost: 0.16}
-  - {name: Animated still, via: local}
+  - {name: LTX-Video, via: local}
 
 pictures:
   - {name: FLUX 1.1 Pro (Replicate), via: replicate, model: black-forest-labs/flux-1.1-pro, cost: 0.04}

@@ -10,7 +10,7 @@ from pathlib import Path
 
 import yaml
 
-from . import agents, alerts, media, render, storage, youtube
+from . import agents, alerts, media, motion, render, storage, youtube
 from .llm import LLM, AgentError
 from .models import Script
 from .store import now, stamp
@@ -110,6 +110,21 @@ class Studio:
             if got:
                 clips[k] = got
                 self.stage(ch, vid, "Clips", f"shot {k + 1} moving, with {used}")
+        moves = {s.image_prompt: s.motion for l in script.lines for s in l.shots}
+        jobs, shared = [], {}
+        for k in range(len(film.shots)):
+            if k not in clips:
+                shared.setdefault(line_prompt(line, k), []).append(k)
+        for n, (p, ks) in enumerate(shared.items()):    # a picture used twice needs only one clip, as long as its longest shot
+            seconds = max(film.ends[k] - film.shots[k][0] for k in ks)
+            jobs.append({"image": str(pics[p]), "prompt": f"{p}. {moves.get(p, '')}", "frames": motion.frames_for(seconds),
+                         "out": str(folder / f"free{n}.mp4")})
+        if jobs:
+            self.stage(ch, vid, "Clips", f"making {len(jobs)} moving shots for free; this is the slow step")
+        done = set(self.tools.moving(jobs, ch, folder))
+        for j, ks in zip(jobs, shared.values()):
+            if j["out"] in done:
+                clips.update({k: j["out"] for k in ks})
         bed, used = self.tools.music(script, ch, folder / "music.mp3")
         self.stage(ch, vid, "Music", used)
         media.soundtrack(line, total, script.mood, vid, folder / "sound.wav", render.load_audio(bed) if bed else None)

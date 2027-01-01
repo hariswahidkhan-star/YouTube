@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from examples.dancing_plague import script
-from studio import agents, alerts, panel, pipeline, providers, render, storage, youtube
+from studio import agents, alerts, motion, panel, pipeline, providers, render, storage, youtube
 from studio.llm import LLM, AgentError
 from studio.models import Idea, IdeaList, Review
 from studio.store import Store
@@ -226,3 +226,19 @@ def test_r2_trouble_keeps_the_local_file(store, ch, monkeypatch, tmp_path):
     folder, vid = _ready(store, tmp_path, 1)
     pipeline.Studio(store, None, Brain()).back_up()
     assert (folder / "video.mp4").exists() and store.one("select stored s from videos")["s"] == 0
+
+
+def test_shot_lengths_fit_the_motion_model():
+    assert all(motion.frames_for(s) % 8 == 1 and motion.frames_for(s) >= min(s, 4.4) * 24 for s in (.9, 1.7, 2.9, 4.1, 9))
+
+
+def test_motion_that_stops_early_keeps_finished_clips(store, tmp_path, monkeypatch):
+    box = _tools(store, tmp_path, [{"name": "L", "via": "local"}])
+    box.cfg["free_motion"] = True
+    jobs = [{"out": str(tmp_path / f"{n}.mp4")} for n in range(2)]
+
+    def crash(*a, **k):
+        (tmp_path / "0.mp4").write_bytes(b"x")
+        raise providers.subprocess.CalledProcessError(137, "motion")
+    monkeypatch.setattr(providers.subprocess, "run", crash)
+    assert box.moving(jobs, {"id": "history"}, tmp_path) == [jobs[0]["out"]]

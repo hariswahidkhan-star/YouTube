@@ -19,9 +19,24 @@ P = {
     "empty": "empty medieval street at dawn, fog, a pair of abandoned shoes on the cobblestones",
 }
 
+M = {
+    "hook": "A terrified medieval peasant woman dances wildly in a muddy street, her arms and skirt swinging, head thrown back, screaming. Villagers behind her step back.",
+    "face": "Close-up of an exhausted frightened woman with messy hair, breathing heavily, her eyes darting, her head swaying side to side as she keeps moving.",
+    "city": "Slow aerial flight over a medieval town with a cathedral spire at sunset, smoke rises from chimneys, clouds drift.",
+    "feet": "Low close-up of a brown skirt hem swirling and feet stepping fast on dusty cobblestones, dust rises.",
+    "crowd": "A huge crowd of medieval peasants in a town square sways and jumps, arms in the air, dust rising.",
+    "doctor": "An old physician in a black robe looks down at a book, slowly turns a page and raises his eyes, candle flames flicker.",
+    "band": "A medieval musician strums a lute while walking forward, people behind him clap and dance.",
+    "fall": "An exhausted old man slumped against a stone wall breathes heavily, wipes his face, his head drops.",
+    "empty": "Early morning fog drifts across an empty cobbled street with a pair of abandoned shoes in the foreground, slow push in.",
+    "sleep": "A woman asleep on a straw mat in dawn light slowly opens her eyes, her fingers begin to twitch.",
+    "shoes": "A hand gently ties the strap of a red leather shoe on a foot, candle light flickers, slow push in.",
+    "shrine": "Ox carts full of tired peasants roll up a misty forest road toward a small stone chapel on a mountain.",
+}
+
 
 def line(say, captions, *shots):
-    return Line(say=say, captions=captions, shots=[Shot(caption_index=i, image_prompt=P[p]) for i, p in shots])
+    return Line(say=say, captions=captions, shots=[Shot(caption_index=i, image_prompt=P[p], motion=M[p]) for i, p in shots])
 
 
 script = Script(
@@ -42,8 +57,8 @@ script = Script(
              ["Bad idea.", "Now it's as many as", "400 people."], (0, "crowd")),
         line("They're collapsing in the street. So the city bans music, and tries something stranger.",
              ["They're collapsing", "in the street.", "So the city bans music,", "and tries", "something stranger."], (0, "fall"), (3, "shrine")),
-        line("They take the dancers to a shrine, and give them red shoes.",
-             ["They take the dancers", "to a shrine,", "and give them", "red shoes."], (0, "shoes")),
+        line("They take the dancers to a shrine, and by some accounts, give them red shoes.",
+             ["They take the dancers", "to a shrine,", "and by some accounts,", "give them red shoes."], (0, "shoes")),
         line("And slowly, it stops.", ["And slowly,", "it stops."], (0, "empty")),
         line("They believed a saint had cursed them to dance. One historian's answer? Belief that strong can run your body.",
              ["They believed a saint", "had cursed them to dance.", "One historian's answer?", "Belief that strong", "can run your body."],

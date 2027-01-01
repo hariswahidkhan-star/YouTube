@@ -109,7 +109,8 @@ class Film:
         start, path = self.shots[k]
         if k in self.clips:
             frames, fps = _clip(self.clips[k])
-            f = frames[min(len(frames) - 1, int((t - start) * fps))].astype(np.float32)
+            slow = min(1, len(frames) / fps / max(.01, self.ends[k] - start))    # a short clip plays slower rather than freezing
+            f = frames[min(len(frames) - 1, int((t - start) * fps * slow))].astype(np.float32)
         else:
             u = (t - start) / max(.01, self.ends[k] - start)
             z0, z1 = [(1.03, 1.20), (1.20, 1.05), (1.30, 1.42)][k % 3]

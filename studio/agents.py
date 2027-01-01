@@ -94,7 +94,7 @@ def writer(llm, ch, idea, lessons, fmt, feedback=(), previous=None):
         f"Structure for this video: {fmt}\n"
         "Write 7-10 lines, 60-110 words in total. Use only the listed facts. "
         "Speak the takeaway before the last line. "
-        "Give each line 1-2 shots. In the last line, repeat the very first image prompt word for word "
+        "Give each line 1-2 shots, each with one clear movement a camera could film in three seconds. In the last line, repeat the very first image prompt word for word "
         "as the final shot so the video loops. Image prompts must not contain text, logos or real people's "
         f"names.{fix}", Script, effort="high")
 

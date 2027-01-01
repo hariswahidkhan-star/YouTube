@@ -35,7 +35,7 @@ With a key, the studio also writes on its own schedule without a chat.
 
 ## Set up once
 
-Needs a Linux server with Docker, 16 GB RAM, 60 GB disk, and a domain name pointing to it.
+Needs a Linux server with Docker, 16 GB RAM, 80 GB disk, and a domain name pointing to it.
 
 ```bash
 git clone <this repository> studio && cd studio
@@ -53,6 +53,12 @@ docker compose up -d --build
 
 Without Docker: `pip install -r requirements.txt`, then `python -m studio serve`.
 `python -m studio demo` renders the sample without any keys.
+
+## Free moving shots
+
+Shots that no paid tool makes are animated with LTX-Video on the server itself. Without a graphics card, one three-second
+shot takes about four minutes, so a whole video takes 40 to 60 minutes. Web sources describe its licence as free for
+commercial use by businesses under 10 million dollars in yearly revenue; read the licence file on its Hugging Face page yourself.
 
 ## Backlog and storage
 

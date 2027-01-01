@@ -5,6 +5,8 @@ import io
 import json
 import os
 import re
+import subprocess
+import sys
 import time
 import urllib.error
 import urllib.request
@@ -197,6 +199,19 @@ class Toolbox:
             Path(out).write_bytes(call(tool, inputs, "mp4|webm|mov"))
             return out
         return self.use("clips", ch["id"], paid, lambda: None)
+
+    def moving(self, jobs, ch, folder):
+        """Free motion for the shots no paid tool made. Returns the files that were finished; the rest stay animated stills."""
+        if not jobs or not self.cfg.get("free_motion"):
+            return []
+        media._sdxl.cache_clear()    # the picture and video models do not fit in 16 GB together
+        plan = Path(folder) / "motion.json"
+        plan.write_text(json.dumps(jobs))
+        try:
+            subprocess.run([sys.executable, "-m", "studio.motion", str(plan)], check=True, timeout=3 * 3600)
+        except (subprocess.SubprocessError, OSError) as e:
+            self.store.log(ch["id"], "Toolbox", f"free motion stopped early, using stills for the rest: {e}", "warning")
+        return [j["out"] for j in jobs if Path(j["out"]).exists()]
 
     def music(self, script, ch, out):
         def paid(tool):
