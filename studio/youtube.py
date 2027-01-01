@@ -5,7 +5,8 @@ from datetime import timedelta
 
 from .store import now, stamp
 
-SCOPES = ["https://www.googleapis.com/auth/youtube", "https://www.googleapis.com/auth/yt-analytics.readonly"]
+SCOPES = ["https://www.googleapis.com/auth/youtube", "https://www.googleapis.com/auth/youtube.force-ssl",    # force-ssl is for comments
+          "https://www.googleapis.com/auth/yt-analytics.readonly"]
 
 
 def token_name(cid):
@@ -78,6 +79,30 @@ def collect(cid, store):
             elif v.get("contentDetails", {}).get("contentRating", {}).get("ytRating") == "ytAgeRestricted":
                 trouble.append((v["id"], "YouTube put an age restriction on it", False))
     return trouble + [(i, "it is no longer on YouTube", True) for i in ids if i not in seen]
+
+
+def comments(cid):
+    """The fifty newest comments on the channel's videos, without the channel's own."""
+    yt = service(cid)
+    me = yt.channels().list(part="id", mine=True).execute()["items"][0]["id"]
+    rows = yt.commentThreads().list(part="snippet", allThreadsRelatedToChannelId=me, order="time", maxResults=50, textFormat="plainText").execute()
+    out = []
+    for r in rows.get("items", []):
+        top = r["snippet"]["topLevelComment"]
+        s = top["snippet"]
+        if (s.get("authorChannelId") or {}).get("value") != me:
+            out.append({"id": top["id"], "video": r["snippet"].get("videoId"), "author": s.get("authorDisplayName", ""),
+                        "text": s.get("textOriginal") or s.get("textDisplay", ""), "at": s.get("publishedAt", "")})
+    return out
+
+
+def reply(cid, comment_id, text):
+    service(cid).comments().insert(part="snippet", body={"snippet": {"parentId": comment_id, "textOriginal": text}}).execute()
+
+
+def hide(cid, comment_id):
+    """Held for review, not deleted, so the owner can bring it back."""
+    service(cid).comments().setModerationStatus(id=comment_id, moderationStatus="heldForReview").execute()
 
 
 def top_shorts(ch):

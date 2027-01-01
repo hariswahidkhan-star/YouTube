@@ -214,8 +214,11 @@ def test_backlog_goes_to_r2_and_uploads_on_schedule(store, ch, monkeypatch, tmp_
     monkeypatch.setattr(youtube, "upload", lambda c, p, b: sent.append(p.read_bytes()) or "abc")
     assert s.publish_due(ch) and [v["id"] for v in s.waiting("history")][0] == vid
     s.publish(ch, vid)
-    assert sent == [b"film1"] and not folder.exists() and unseen.exists()
+    assert sent == [b"film1"] and folder.exists() and unseen.exists()    # kept three days, for the other networks
     assert not s.publish_due(ch)             # one a day is done
+    store.update(vid, published="2026-12-01T00:00:00Z")
+    s.tidy()
+    assert not folder.exists() and unseen.exists() and store.one("select folder from videos where id=?", vid)["folder"]
 
 
 def test_r2_trouble_keeps_the_local_file(store, ch, monkeypatch, tmp_path):

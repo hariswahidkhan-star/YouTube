@@ -43,6 +43,23 @@ class Review(BaseModel):
     problems: list[str] = Field(description="Specific and fixable; empty when approved")
 
 
+class Decision(BaseModel):
+    comment_id: str = Field(description="The id given with the comment")
+    kind: Literal["question", "praise", "correction", "criticism", "spam", "abuse", "other"]
+    action: Literal["reply", "ignore", "hide", "flag"]
+    reply: str = Field("", description="Only when action is reply: at most 250 characters, plain English, no links")
+
+
+class Decisions(BaseModel):
+    decisions: list[Decision]
+
+
+class Correction(BaseModel):
+    viewer_is_right: bool = Field(description="True only when independent sources show the video's statement is wrong")
+    explanation: str = Field(description="One or two sentences on what the sources say")
+    reply: str = Field("", description="Only when the viewer is right: a short thank-you that states the correct fact, at most 250 characters, no links")
+
+
 class Lessons(BaseModel):
     lessons: list[str] = Field(description="At most 12 short rules, each citing the numbers behind it")
 

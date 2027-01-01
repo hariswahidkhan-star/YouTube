@@ -9,7 +9,7 @@ import pytest
 from starlette.testclient import TestClient
 
 from examples.dancing_plague import script
-from studio import pipeline, web, youtube
+from studio import keys, pipeline, web, youtube
 from studio.store import Store
 
 BASE, PASSWORD = "http://127.0.0.1:8080", "correct horse battery"
@@ -20,7 +20,7 @@ ADMIN = {"Authorization": "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode
 def store(tmp_path, monkeypatch):
     for k in list(web.FIELDS) + [youtube.token_name("history")]:
         monkeypatch.delenv(k, raising=False)
-    monkeypatch.setattr(web, "SAVED", tmp_path / "keys.json")
+    monkeypatch.setattr(keys, "SAVED", tmp_path / "keys.json")
     return Store(tmp_path / "t.db")
 
 
@@ -99,7 +99,7 @@ def test_panel_change_needs_same_site(http, store):
 def test_keys_are_saved_but_never_shown(http, store, monkeypatch):
     monkeypatch.setenv("FAL_KEY", "")
     assert http.post("/keys", headers=ADMIN, data={"FAL_KEY": "super-secret-1"}).status_code == 200
-    assert json.loads(web.SAVED.read_text()) == {"FAL_KEY": "super-secret-1"} and web.SAVED.stat().st_mode & 0o77 == 0
+    assert json.loads(keys.SAVED.read_text()) == {"FAL_KEY": "super-secret-1"} and keys.SAVED.stat().st_mode & 0o77 == 0
     assert "super-secret-1" not in http.get("/keys", headers=ADMIN).text + http.get("/api/overview", headers=ADMIN).text
 
 

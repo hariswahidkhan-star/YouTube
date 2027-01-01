@@ -67,7 +67,7 @@ def build(store, base, provider):
         o = panel.overview(store, 7)
         return {"paused": o["paused"], "last_sign_of_life": o["heartbeat"], "tool_spend_usd": o["spent"], "tool_budget_usd": o["budget"],
                 "email_alerts": o["email"], "writes_on_its_own": o["claude"], "r2_connected": o["r2"],
-                "channels": [{**{k: c[k] for k in ("id", "name", "niche", "connected", "active", "publish", "shorts_per_day", "backlog", "waiting", "counts", "retention")},
+                "channels": [{**{k: c[k] for k in ("id", "name", "niche", "connected", "active", "publish", "shorts_per_day", "backlog", "waiting", "networks", "crosspost", "replies", "counts", "retention")},
                               "latest": c["history"][-1] if c["history"] else None} for c in o["channels"]],
                 "tools": [{k: t[k] for k in ("job", "name", "on", "why", "account_empty", "balance", "cost")} for t in o["tools"]],
                 "warnings": [e for e in o["events"] if e["level"] != "info"][:10]}
@@ -179,10 +179,11 @@ def build(store, base, provider):
 
     @mcp.tool(annotations=WRITE)
     def change_channel(channel_id: str, active: bool | None = None, publish: Literal["draft", "private", "public"] | None = None,
-                       shorts_per_day: int | None = None, backlog: int | None = None, name: str | None = None, niche: str | None = None, audience: str | None = None,
+                       shorts_per_day: int | None = None, backlog: int | None = None, crosspost: bool | None = None,
+                       replies: bool | None = None, name: str | None = None, niche: str | None = None, audience: str | None = None,
                        look: str | None = None, search: str | None = None, voice: str | None = None, elevenlabs_voice: str | None = None) -> dict:
         """Change a channel's settings in the studio. Only the fields given are changed."""
-        given = {k: v for k, v in dict(active=active, publish=publish, shorts_per_day=shorts_per_day, backlog=backlog, name=name, niche=niche, audience=audience,
+        given = {k: v for k, v in dict(active=active, publish=publish, shorts_per_day=shorts_per_day, backlog=backlog, crosspost=crosspost, replies=replies, name=name, niche=niche, audience=audience,
                                        look=look, search=search, voice=voice, elevenlabs_voice=elevenlabs_voice).items() if v is not None}
         channel(channel_id)
         panel.change(store, {"kind": "channel", "id": channel_id, "values": given}, "Connector")
@@ -204,8 +205,13 @@ def build(store, base, provider):
         return {"paused": paused}
 
     @mcp.tool(annotations=READ)
+    def community_activity(limit: int = 50) -> list[dict]:
+        """Comments read on YouTube, Instagram and Facebook and what the Community agent did with each: replied, ignored, hid or had it fact-checked."""
+        return store.all("select at,channel,platform,author,text,kind,action,reply from comments order by id desc limit ?", min(limit, 300))
+
+    @mcp.tool(annotations=READ)
     def agents_status() -> list[dict]:
-        """All 25 agents: what each one does and the result of its last real test."""
+        """All 30 agents: what each one does and the result of its last real test."""
         return roster(store)
 
     @mcp.tool(annotations=WRITE)
@@ -220,6 +226,9 @@ def build(store, base, provider):
     def setup_links() -> dict:
         """Private pages where the owner adds API keys, connects each YouTube channel and sees the admin panel."""
         return {"admin_panel": base, "api_keys": f"{base}/keys",
-                "connect_youtube": {c: f"{base}/youtube/{c}" for c in channels(store) if not youtube.connected(c)}}
+                "connect_youtube": {c: f"{base}/youtube/{c}" for c in channels(store) if not youtube.connected(c)},
+                "connect_instagram_and_facebook": {c: f"{base}/connect/meta/{c}" for c in channels(store)},
+                "connect_tiktok": {c: f"{base}/connect/tiktok/{c}" for c in channels(store)},
+                "connect_x": {c: f"{base}/connect/x/{c}" for c in channels(store)}}
 
     return mcp

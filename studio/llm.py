@@ -5,7 +5,8 @@ import threading
 import anthropic
 import pydantic
 
-MODEL = "claude-opus-5-6"
+MODEL, FAST = "claude-opus-5-6", "claude-haiku-5-5"    # FAST reads and answers comments, where speed matters more than depth
+PRICE = {MODEL: (4, 20), FAST: (.1, .5)}    # dollars per million tokens in and out
 BETA = {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
 
 
@@ -18,15 +19,16 @@ class LLM:
         self.client = client or anthropic.Anthropic()
         self.spent, self._lock = 0.0, threading.Lock()
 
-    def _count(self, usage):
-        """Approximate spend at list price: $4 in, $20 out per million tokens, $0.01 per search."""
+    def _count(self, usage, model=MODEL):
+        """Approximate spend at list price, plus $0.01 per search."""
         n = lambda o, k: getattr(o, k, 0) or 0
-        cost = (n(usage, "input_tokens") * 4 + n(usage, "cache_creation_input_tokens") * 5
-                + n(usage, "cache_read_input_tokens") * .2 + n(usage, "output_tokens") * 20) / 1e6
+        into, out = PRICE[model]
+        cost = (n(usage, "input_tokens") * into + n(usage, "cache_creation_input_tokens") * into * 1.25
+                + n(usage, "cache_read_input_tokens") * into * .05 + n(usage, "output_tokens") * out) / 1e6
         with self._lock:
             self.spent += cost + n(getattr(usage, "server_tool_use", None), "web_search_requests") * .01
 
-    def ask(self, system, prompt, schema, images=(), effort="medium"):
+    def ask(self, system, prompt, schema, images=(), effort="medium", model=MODEL):
         content = [
             {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
                                          "data": base64.b64encode(i).decode()}}
@@ -35,12 +37,12 @@ class LLM:
         for attempt in range(2):
             try:
                 r = self.client.beta.messages.parse(
-                    model=MODEL, max_tokens=16000, system=system,
+                    model=model, max_tokens=16000, system=system,
                     output_config={"effort": effort}, output_format=schema,
-                    messages=[{"role": "user", "content": content}], **BETA)
+                    messages=[{"role": "user", "content": content}], **(BETA if model == MODEL else {}))    # the fast model has no fallback
             except pydantic.ValidationError:
                 continue
-            self._count(r.usage)
+            self._count(r.usage, model)
             if r.stop_reason == "end_turn" and r.parsed_output is not None:
                 return r.parsed_output
             if r.stop_reason == "refusal":

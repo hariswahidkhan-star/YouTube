@@ -17,6 +17,10 @@ create table if not exists settings(key text primary key, value text);
 create table if not exists spend(id integer primary key, at text, provider text, usd real, channel text);
 create table if not exists tools(name text primary key, state text, detail text, paused_until text, balance text, checked text);
 create table if not exists audits(id integer primary key, video_id int, at text, draft int, auditor text, approved int, score int, problems text);
+create table if not exists posts(id integer primary key, video_id int, platform text, remote_id text, status text, note text,
+  tries int default 0, at text, unique(video_id, platform));
+create table if not exists comments(id integer primary key, channel text, platform text, video_id int, comment_id text, author text,
+  text text, at text, kind text, action text, reply text, done text, unique(platform, comment_id));
 create table if not exists jobs(id integer primary key, kind text, channel text, args text, status text default 'waiting',
   result text, video_id int, created text);
 """
@@ -98,6 +102,17 @@ class Store:
     def audits(self, video_id):
         return [{**r, "problems": json.loads(r["problems"])} for r in
                 self.all("select at,draft,auditor,approved,score,problems from audits where video_id=? order by id", video_id)]
+
+    def posted(self, video_id, platform, status, remote_id, note, tries=0):
+        self.run("insert into posts(video_id,platform,remote_id,status,note,tries,at) values(?,?,?,?,?,?,?) on conflict(video_id,platform) do update "
+                 "set remote_id=excluded.remote_id,status=excluded.status,note=excluded.note,tries=excluded.tries,at=excluded.at",
+                 video_id, platform, remote_id, status, note, tries, stamp())
+
+    def heard(self, channel, platform, video_id, c):
+        """Remember a comment. Returns False when it was already known."""
+        with self.db() as d:
+            return d.execute("insert or ignore into comments(channel,platform,video_id,comment_id,author,text,at) values(?,?,?,?,?,?,?)",
+                             (channel, platform, video_id, c["id"], c.get("author", "")[:80], c.get("text", "")[:2000], c.get("at", ""))).rowcount == 1
 
     def queue(self, kind, channel, **args):
         return self.run("insert into jobs(kind,channel,args,created) values(?,?,?,?)", kind, channel, json.dumps(args, ensure_ascii=False), stamp())

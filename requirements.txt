@@ -24,6 +24,7 @@ pytest
 httpx
 mcp>=2.4
 boto3
+requests
 uvicorn
 python-multipart
 google-auth-oauthlib

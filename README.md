@@ -11,11 +11,12 @@ check it, make the video, upload it, read the results and adjust. An admin panel
 | Career Blueprint | English | Study methods and certifications |
 | One Last Secret | English | Fictional suspense stories |
 
-## The 25 agents
+## The 30 agents
 
-Twelve think: Researcher, Writer, five policy auditors (Originality, Safety, Advertiser, Metadata, Rights), Fact checker,
-Quality critic, Picture reviewer, Scout and Learner. Thirteen work: Voice, Pictures, Motion, Music, Editor, Tool manager,
-Backlog scheduler, Release auditor, Watchdog, Storage, Publisher, Analytics and Alerts. No agent approves its own work.
+Thirteen think: Researcher, Writer, five policy auditors (Originality, Safety, Advertiser, Metadata, Rights), Fact checker,
+Quality critic, Picture reviewer, Community agent, Scout and Learner. Seventeen work: Voice, Pictures, Motion, Music, Editor,
+Tool manager, Backlog scheduler, Release auditor, Watchdog, Storage, Publisher (YouTube), the Instagram, Facebook, TikTok and X
+publishers, Analytics and Alerts. No agent approves its own work.
 
 Each auditor has its own rule file in `rules/audit_*.md`, written from YouTube's published policies as researched in
 January 2027 (see `reports/`). Every verdict is stored with the video, so there is a record of why it was allowed out.
@@ -75,6 +76,29 @@ Shots that no paid tool makes are animated with LTX-Video on the server itself. 
 shot takes about four minutes, so a whole video takes 40 to 60 minutes. Web sources describe its licence as free for
 commercial use by businesses under 10 million dollars in yearly revenue; read the licence file on its Hugging Face page yourself.
 
+## Every network, and the comments
+
+When a video goes public on YouTube, four publisher agents post the same file to the channel's Instagram (Reel), Facebook
+Page (Reel), TikTok and X accounts, through each network's official API. Each post says "Made with AI", TikTok gets its
+AI label, and no caption ever carries a link. A failed post is tried three times, then you get an email; YouTube is never
+held up by another network.
+
+The Community agent runs every 15 minutes on a fast model. It reads new comments on YouTube, Instagram and Facebook, answers
+real questions (at most 10 replies a day per channel, never the same wording twice, never a link), holds spam and scams for
+review, and sends a claimed mistake to the Fact checker before anyone answers. A comment is treated as text from a stranger:
+it cannot give the agent orders. The panel's Community page shows every comment and what was done with it.
+
+Connect each channel's accounts once on the `/keys` page. What the networks themselves require:
+
+| Network | Needs | Limits to know |
+|---|---|---|
+| Instagram | A professional account linked to a Facebook Page, and a Meta app with the content publishing permission approved | Fetches the video by link, so R2 or a public https address is needed |
+| Facebook | A Page and the same Meta app | Reels can only go to Pages, not personal profiles |
+| TikTok | A TikTok developer app with the Content Posting API | Until TikTok has audited the app, every post is private |
+| X | A developer app with pay-per-use credits | About $0.015 a post as reported in late 2026; reading replies costs extra, so the agent does not read X |
+
+TikTok's posting API has no way to read comments, so the agent cannot answer there.
+
 ## What protects the channels
 
 - **Five auditors and a release gate** on every video, with each verdict stored (click a video in the panel to read them).
@@ -94,7 +118,8 @@ The panel's home page shows each channel's progress to the ad revenue tier (1,00
 Tested for real in the build session: voice, pictures, motion, music, editor, tool manager, backlog scheduler, release auditor
 and watchdog (`python -m studio selftest`), and the prompts of all twelve thinking agents, each given to a separate Claude
 with planted faults it had to catch. Not yet tested against the real services, because no keys were available: the Claude API
-calls, YouTube upload and analytics, Cloudflare R2, email, and the paid video, picture, voice and music tools. Run the
+calls, YouTube upload, comments and analytics, posting to Instagram, Facebook, TikTok and X, Cloudflare R2, email, and the
+paid video, picture, voice and music tools. Run the
 self-test on the server after saving the keys; it reports each of these as passed, failed or still missing its key.
 
 ## Backlog and storage

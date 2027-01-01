@@ -11,8 +11,8 @@ def load_env():
                 k, v = l.split("=", 1)
                 if v.strip():
                     os.environ.setdefault(k.strip(), v.strip())
-    from .web import load_keys
-    load_keys()
+    from . import keys
+    keys.load()
 
 
 def main():

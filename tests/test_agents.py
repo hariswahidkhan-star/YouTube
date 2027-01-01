@@ -24,8 +24,8 @@ class Claude:
     def __init__(self, **answers):
         self.answers, self.asked, self.searched = answers, [], []
 
-    def ask(self, system, prompt, schema, images=(), effort="medium"):
-        self.asked.append({"system": system, "prompt": prompt, "schema": schema, "images": list(images)})
+    def ask(self, system, prompt, schema, images=(), effort="medium", model=None):
+        self.asked.append({"system": system, "prompt": prompt, "schema": schema, "images": list(images), "model": model})
         a = self.answers[schema.__name__]
         return a.pop(0) if isinstance(a, list) else a
 
@@ -258,7 +258,7 @@ def test_old_leftovers_are_cleared_but_the_backlog_is_kept(store, tmp_path):
     assert store.one("select folder from videos where id=1")["folder"] is None
 
 
-def test_self_test_covers_all_25_agents_and_records_each_result(store, monkeypatch, tmp_path):
+def test_self_test_covers_all_30_agents_and_records_each_result(store, monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(pipeline, "channels", lambda s, path=None: {"history": {"id": "history"}})
     monkeypatch.setattr(selftest, "channels", pipeline.channels)
@@ -271,11 +271,11 @@ def test_self_test_covers_all_25_agents_and_records_each_result(store, monkeypat
         raise selftest.Skip("needs a key")
     monkeypatch.setattr(selftest, "CHECKS", {**{k: lambda b: "fine" for k in selftest.ORDER}, "voice": broken, "writer": needs_key})
     got = {r["id"]: r for r in selftest.run(store)}
-    assert len(selftest.ROSTER) == len(got) == 25 and sum(r[2] == "thinking" for r in selftest.ROSTER) == 12
+    assert len(selftest.ROSTER) == len(got) == 30 and sum(r[2] == "thinking" for r in selftest.ROSTER) == 13
     assert (got["voice"]["status"], got["voice"]["detail"], got["writer"]["status"], got["editor"]["status"]) == ("failed", "no sound", "skipped", "passed")
     monkeypatch.setitem(selftest.CHECKS, "voice", lambda b: "fixed")
     selftest.run(store, ["voice"])
     shown = {a["id"]: a["status"] for a in selftest.roster(store)}
-    assert shown["voice"] == "passed" and shown["writer"] == "skipped" and len(shown) == 25
+    assert shown["voice"] == "passed" and shown["writer"] == "skipped" and len(shown) == 30
     with pytest.raises(ValueError):
         selftest.run(store, ["nobody"])
