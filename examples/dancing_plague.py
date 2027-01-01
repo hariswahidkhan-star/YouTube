@@ -5,19 +5,18 @@ HOOK = ("horrified screaming peasant woman, wide eyes, messy hair under white he
         "mid-dance, medieval village street, frightened villagers watching in background")
 P = {
     "hook": HOOK,
-    "turn": "frightened exhausted peasant woman with wide fearful eyes, brown medieval dress, spinning and dancing out of "
-            "control, crowd of shocked medieval villagers behind her, dark stormy sky",
+    "face": "extreme close-up of an exhausted frightened peasant woman, messy hair, sweat, natural skin, dark street behind her",
+    "sleep": "peasant woman asleep on a straw mat in a bare timber-framed room, pale dawn light from a small window, side view",
+    "feet": "low close-up of a ragged brown skirt hem and worn leather shoes moving over dusty cobblestones",
     "city": "aerial view of a walled medieval town beside a river, steep timber-framed rooftops, one huge gothic cathedral "
             "with a single tall spire, sunset",
-    "feet": "low angle close-up of two bare dirty feet of a medieval peasant woman stepping on dusty cobblestones, hem of "
-            "ragged brown dress swirling",
-    "crowd": "large crowd of medieval peasants dancing frantically in a town square, arms in the air, seen from above",
     "doctor": "grim medieval physician in black robe and cap holding an old book, dark candlelit council chamber",
-    "stage": "medieval drummer beating a large drum on a raised wooden platform, torches, crowd of peasants with raised "
-             "arms dancing below, night",
+    "band": "medieval lute player walking through a narrow street, peasants following behind him, late sun",
+    "crowd": "large crowd of medieval peasants dancing frantically in a town square, arms in the air, seen from above",
     "fall": "exhausted medieval peasant man sitting slumped against a stone wall, sweating",
-    "empty": "empty medieval town square at blue dawn, fog, one abandoned leather shoe on the cobblestones",
-    "rye": "old parchment manuscript and dark ears of rye grain on a wooden table beside a candle, macro",
+    "shrine": "two ox carts carrying weary peasants up a misty forest road toward a small stone chapel on a mountain",
+    "shoes": "a pair of simple red leather medieval shoes on a stone altar step, candle light, macro",
+    "empty": "empty medieval street at dawn, fog, a pair of abandoned shoes on the cobblestones",
 }
 
 
@@ -26,28 +25,28 @@ def line(say, captions, *shots):
 
 
 script = Script(
-    title="She danced for days... then 400 people joined her",
-    description="Strasbourg, July 1518: the true story of the dancing plague.",
+    title="There was no music. She couldn't stop dancing.",
+    description="Strasbourg, July 1518: the true story of the dancing plague, and the strange thing that ended it.",
     tags=["history", "dancing plague", "1518", "strange history"],
-    takeaway="Get the cause wrong and the cure can make things worse",
+    takeaway="What a whole town believes can take over people's bodies",
     mood="tense",
     lines=[
-        line("A woman started dancing in the street. And she could not stop!",
-             ["A woman", "started dancing", "in the street", "and she", "could not stop!"], (0, "hook"), (3, "turn")),
-        line("The year is fifteen eighteen. The city, Strasbourg.", ["The year is 1518", "The city: Strasbourg"], (0, "city")),
-        line("She kept dancing for days.", ["She kept", "dancing", "for days"], (0, "feet")),
-        line("Then other people joined in. Within a month, reports say, as many as four hundred were dancing!",
-             ["Then other people", "joined in", "Within a month,", "reports say", "as many as 400", "were dancing!"],
-             (0, "turn"), (2, "crowd")),
-        line("So what did the doctors prescribe? More dancing!",
-             ["So what did", "the doctors prescribe?", "More dancing!"], (0, "doctor")),
-        line("The city built them a stage, and even hired musicians.",
-             ["The city built", "them a stage", "and even hired", "musicians"], (0, "stage")),
-        line("It only got worse. People collapsed from exhaustion.",
-             ["It only", "got worse", "People collapsed", "from exhaustion"], (0, "crowd"), (2, "fall")),
-        line("The cause? Possibly mass stress. Nobody knows for sure.",
-             ["The cause?", "Possibly mass stress", "Nobody knows", "for sure"], (0, "rye"), (2, "empty")),
-        line("But the lesson is clear. Get the cause wrong, and the cure feeds the disease.",
-             ["But the lesson is clear", "Get the cause wrong", "and the cure", "feeds the disease!"], (0, "doctor"), (2, "fall")),
-        line("What would you have done?", ["What would you", "have done?"], (0, "hook")),
+        line("There's no music. And she can't stop dancing.", ["There's no music.", "And she can't", "stop dancing."], (0, "hook"), (1, "face")),
+        line("She drops. She sleeps. Then she gets up, and it starts again.",
+             ["She drops.", "She sleeps.", "Then she gets up,", "and it starts again."], (0, "sleep"), (2, "feet")),
+        line("This is Strasbourg, fifteen eighteen. And it's spreading.", ["Strasbourg, 1518.", "And it's spreading."], (0, "city")),
+        line("The doctors say her blood is too hot. Their cure? Let them dance it out.",
+             ["The doctors say", "her blood is too hot.", "Their cure?", "Let them dance it out."], (0, "doctor")),
+        line("So the city hires a band. I'm serious.", ["So the city", "hires a band.", "I'm serious."], (0, "band")),
+        line("Bad idea. Now it's as many as four hundred people.",
+             ["Bad idea.", "Now it's as many as", "400 people."], (0, "crowd")),
+        line("They're collapsing in the street. So the city bans music, and tries something stranger.",
+             ["They're collapsing", "in the street.", "So the city bans music,", "and tries", "something stranger."], (0, "fall"), (3, "shrine")),
+        line("They take the dancers to a shrine, and give them red shoes.",
+             ["They take the dancers", "to a shrine,", "and give them", "red shoes."], (0, "shoes")),
+        line("And slowly, it stops.", ["And slowly,", "it stops."], (0, "empty")),
+        line("They believed a saint had cursed them to dance. One historian's answer? Belief that strong can run your body.",
+             ["They believed a saint", "had cursed them to dance.", "One historian's answer?", "Belief that strong", "can run your body."],
+             (0, "crowd"), (3, "face")),
+        line("So listen to that street again.", ["So listen", "to that street again."], (0, "hook")),
     ])

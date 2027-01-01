@@ -1,0 +1,16 @@
+services:
+  studio:
+    build: .
+    restart: always
+    environment:
+      PUBLIC_URL: https://${DOMAIN}
+      PANEL_PASSWORD: ${PANEL_PASSWORD}
+    volumes: [./data:/app/data, ./runs:/app/runs, ./models:/app/models]
+  web:
+    image: caddy:2
+    restart: always
+    command: caddy reverse-proxy --from ${DOMAIN} --to studio:8080
+    ports: ["80:80", "443:443"]
+    volumes: [caddy:/data]
+volumes:
+  caddy:

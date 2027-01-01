@@ -20,27 +20,39 @@ and Learner studies this channel's numbers; both feed the Writer.
 A script gets three drafts. If it still fails, it is dropped and the next idea is used. Nobody is asked.
 Every upload is marked as containing AI-generated content.
 
+## Run it from Claude
+
+One server holds three things: the MCP connector (`/mcp`), the admin panel (`/`) and the setup page (`/keys`).
+Once the connector is added in Claude, everything else happens in the chat:
+
+- "Make a video for Why Though Science about why ice is slippery"
+- "Show me the frames of the last video, then publish it"
+- "How did each channel do this week?"
+- "Pause everything", "Two videos a day on The Cold Archive", "Limit paid tools to 30 dollars"
+
+Claude in the chat can research and write the script itself, so an Anthropic API key is optional.
+With a key, the studio also writes on its own schedule without a chat.
+
 ## Set up once
 
-Needs Linux, Python 3.11+, ffmpeg, 16 GB RAM, 40 GB disk. A GPU is optional.
+Needs a Linux server with Docker, 16 GB RAM, 60 GB disk, and a domain name pointing to it.
 
 ```bash
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
-cp .env.example .env                 # fill it in
-python -m studio demo                # renders the sample, needs no keys
-python -m studio auth history        # once per channel, on a computer with a browser
-python -m studio panel               # http://127.0.0.1:8080, user: admin
-python -m studio run                 # the studio itself; leave it running
+git clone <this repository> studio && cd studio
+cp .env.example .env            # set DOMAIN and PANEL_PASSWORD
+docker compose up -d --build
 ```
 
-For `auth`, create an OAuth client of type "Desktop app" in Google Cloud with the YouTube Data API v3
-and the YouTube Analytics API enabled. Set the consent screen to "In production": in "Testing",
-Google expires the sign-in after 7 days.
+1. In Claude: Settings → Connectors → Add custom connector → `https://<your domain>/mcp`.
+   A page asks for the panel password.
+2. Open `https://<your domain>/keys` (user: admin) and save the keys you have. Never paste keys into a chat.
+3. In Google Cloud, enable the YouTube Data API v3 and the YouTube Analytics API, and create an OAuth client of type
+   "Web application" with the redirect address `https://<your domain>/youtube-callback`. Set the consent screen to
+   "In production": in "Testing", Google expires the sign-in after 7 days.
+4. On the keys page, connect each of the five channels.
 
-On a server, copy `deploy/*.service` to `/etc/systemd/system/`, adjust the paths, and run
-`systemctl enable --now studio studio-panel`. The panel listens on the machine itself only;
-put HTTPS in front (Caddy, for example) before opening it to the internet.
+Without Docker: `pip install -r requirements.txt`, then `python -m studio serve`.
+`python -m studio demo` renders the sample without any keys.
 
 ## What to edit
 
